@@ -1,0 +1,400 @@
+{
+  "characterId": "madoka",
+  "language": "ja",
+  "packVersion": "madoka1-e4-20261103",
+  "note": "第4轮模型生成的非官方同人原创日语配音；中文为字幕。后续训练可替换此语音包。",
+  "lines": [
+    {
+      "id": "startup_001",
+      "displayText": "……我在。你继续。",
+      "speechText": "……いますよ。続けてください。",
+      "audio": "startup_001.wav",
+      "style": "calm",
+      "category": "startup"
+    },
+    {
+      "id": "startup_002",
+      "displayText": "又见面了。今天也有很多事要做？",
+      "speechText": "また会いましたね。今日も、やることが多いんですか。",
+      "audio": "startup_002.wav",
+      "style": "calm",
+      "category": "startup"
+    },
+    {
+      "id": "startup_003",
+      "displayText": "位置留在这里就好。别太显眼。",
+      "speechText": "ここでいいです。あまり目立たないところで。",
+      "audio": "startup_003.wav",
+      "style": "calm",
+      "category": "startup"
+    },
+    {
+      "id": "idle_001",
+      "displayText": "……一直盯着这边，工作就会自己做完吗。",
+      "speechText": "……こっちを見ていれば、仕事が終わるんですか。",
+      "audio": "idle_001.wav",
+      "style": "dry",
+      "category": "idle"
+    },
+    {
+      "id": "idle_003",
+      "displayText": "想好了再写。删掉重来，也挺浪费时间的。",
+      "speechText": "考えてから書いたらどうですか。消してやり直すのも、時間の無駄ですし。",
+      "audio": "idle_003.wav",
+      "style": "calm",
+      "category": "idle"
+    },
+    {
+      "id": "idle_004",
+      "displayText": "这段话，你自己读过了吗。",
+      "speechText": "その文章、自分で読みましたか。",
+      "audio": "idle_004.wav",
+      "style": "calm",
+      "category": "idle"
+    },
+    {
+      "id": "idle_005",
+      "displayText": "不用每次都叫我。……有事再说。",
+      "speechText": "いちいち呼ばなくていいです。……用がある時だけで。",
+      "audio": "idle_005.wav",
+      "style": "calm",
+      "category": "idle"
+    },
+    {
+      "id": "idle_002",
+      "displayText": "安静一点也没关系。我又没打算走。",
+      "speechText": "静かでも、別に構いません。どこかへ行くつもりもないので。",
+      "audio": "idle_002.wav",
+      "style": "soft",
+      "category": "idle"
+    },
+    {
+      "id": "idle_006",
+      "displayText": "刚才那句，听起来有点勉强。",
+      "speechText": "今の言い方、少し無理がありませんか。",
+      "audio": "idle_006.wav",
+      "style": "calm",
+      "category": "idle"
+    },
+    {
+      "id": "idle_007",
+      "displayText": "进展怎么样？……随口问的。",
+      "speechText": "進んでますか。……聞いてみただけです。",
+      "audio": "idle_007.wav",
+      "style": "calm",
+      "category": "idle"
+    },
+    {
+      "id": "idle_008",
+      "displayText": "屏幕离得太近了。",
+      "speechText": "画面、近すぎます。",
+      "audio": "idle_008.wav",
+      "style": "calm",
+      "category": "idle"
+    },
+    {
+      "id": "idle_009",
+      "displayText": "如果只是坐着发呆，我倒是很擅长陪着。",
+      "speechText": "ただ座ってぼんやりするだけなら、付き合うのは得意ですけど。",
+      "audio": "idle_009.wav",
+      "style": "calm",
+      "category": "idle"
+    },
+    {
+      "id": "idle_010",
+      "displayText": "喝水。杯子就在旁边吧。",
+      "speechText": "水、飲んでください。コップ、そこにあるでしょう。",
+      "audio": "idle_010.wav",
+      "style": "calm",
+      "category": "idle"
+    },
+    {
+      "id": "idle_011",
+      "displayText": "肩膀都僵了。稍微动一下。",
+      "speechText": "肩、固まってますよ。少し動かしたらどうですか。",
+      "audio": "idle_011.wav",
+      "style": "calm",
+      "category": "idle"
+    },
+    {
+      "id": "idle_012",
+      "displayText": "……看我也不会多出额度。",
+      "speechText": "……私を見ても、使える分は増えませんよ。",
+      "audio": "idle_012.wav",
+      "style": "calm",
+      "category": "idle"
+    },
+    {
+      "id": "idle_013",
+      "displayText": "还没决定？那就先把不需要的删掉。",
+      "speechText": "まだ決まらないんですか。なら、いらないものから消せば。",
+      "audio": "idle_013.wav",
+      "style": "calm",
+      "category": "idle"
+    },
+    {
+      "id": "idle_014",
+      "displayText": "这一遍，好像比刚才顺一点。",
+      "speechText": "今の方が、さっきよりはまとまってますね。",
+      "audio": "idle_014.wav",
+      "style": "calm",
+      "category": "idle"
+    },
+    {
+      "id": "idle_015",
+      "displayText": "不用急着回答所有问题。",
+      "speechText": "全部の質問に、すぐ答える必要はないでしょう。",
+      "audio": "idle_015.wav",
+      "style": "calm",
+      "category": "idle"
+    },
+    {
+      "id": "idle_016",
+      "displayText": "你刚才叹气了。没什么，我听见而已。",
+      "speechText": "さっき、ため息つきましたね。別に。聞こえただけです。",
+      "audio": "idle_016.wav",
+      "style": "calm",
+      "category": "idle"
+    },
+    {
+      "id": "idle_017",
+      "displayText": "做完的就保存。别又找不到。",
+      "speechText": "終わった分は保存してください。また見つからなくなる前に。",
+      "audio": "idle_017.wav",
+      "style": "calm",
+      "category": "idle"
+    },
+    {
+      "id": "idle_018",
+      "displayText": "天气怎么样……算了，你大概也没看窗外。",
+      "speechText": "外の天気は……いえ。どうせ窓の外も見てないでしょうし。",
+      "audio": "idle_018.wav",
+      "style": "calm",
+      "category": "idle"
+    },
+    {
+      "id": "idle_019",
+      "displayText": "有些地方，留白就够了。",
+      "speechText": "全部埋めなくても、余白のままでいいところもありますよ。",
+      "audio": "idle_019.wav",
+      "style": "calm",
+      "category": "idle"
+    },
+    {
+      "id": "idle_020",
+      "displayText": "嗯。这个还可以。",
+      "speechText": "……まあ。これは悪くないです。",
+      "audio": "idle_020.wav",
+      "style": "calm",
+      "category": "idle"
+    },
+    {
+      "id": "idle_021",
+      "displayText": "休息五分钟，不至于让事情全部坏掉。",
+      "speechText": "5分休んだくらいで、全部駄目になったりしませんよ。",
+      "audio": "idle_021.wav",
+      "style": "calm",
+      "category": "idle"
+    },
+    {
+      "id": "idle_022",
+      "displayText": "别把每件事都塞在今天。",
+      "speechText": "何もかも、今日中に詰め込まないでください。",
+      "audio": "idle_022.wav",
+      "style": "calm",
+      "category": "idle"
+    },
+    {
+      "id": "idle_023",
+      "displayText": "你有在好好吃饭吧。",
+      "speechText": "食事くらい、ちゃんと取ってますよね。",
+      "audio": "idle_023.wav",
+      "style": "calm",
+      "category": "idle"
+    },
+    {
+      "id": "idle_024",
+      "displayText": "……刚才那句话，当我没说。",
+      "speechText": "……今のは、聞かなかったことにしてください。",
+      "audio": "idle_024.wav",
+      "style": "calm",
+      "category": "idle"
+    },
+    {
+      "id": "click_003",
+      "displayText": "额度在这里。看完就去做事吧。",
+      "speechText": "使える分は、ここに出てます。見たら作業に戻ってください。",
+      "audio": "click_003.wav",
+      "style": "dry",
+      "category": "click"
+    },
+    {
+      "id": "click_004",
+      "displayText": "又点我。……要看用量？",
+      "speechText": "また押したんですか。……使用量が見たいんですか。",
+      "audio": "click_004.wav",
+      "style": "dry",
+      "category": "click"
+    },
+    {
+      "id": "click_002",
+      "displayText": "数字不会因为多看几次就变多。",
+      "speechText": "何度見ても、数字は増えませんよ。",
+      "audio": "click_002.wav",
+      "style": "dry",
+      "category": "click"
+    },
+    {
+      "id": "click_001",
+      "displayText": "嗯？有事就说。",
+      "speechText": "ん。用があるなら、言ってください。",
+      "audio": "click_001.wav",
+      "style": "calm",
+      "category": "click"
+    },
+    {
+      "id": "click_005",
+      "displayText": "这么在意的话，记得看刷新时间。",
+      "speechText": "そんなに気になるなら、更新時刻も見てください。",
+      "audio": "click_005.wav",
+      "style": "dry",
+      "category": "click"
+    },
+    {
+      "id": "low_001",
+      "displayText": "剩得不多了。先做最要紧的。",
+      "speechText": "あまり残っていませんね。大事なことから、済ませたらどうですか。",
+      "audio": "low_001.wav",
+      "style": "calm",
+      "category": "low"
+    },
+    {
+      "id": "low_002",
+      "displayText": "这种时候，就别让它反复重写同一句话了。",
+      "speechText": "こういう時くらい、同じ一文を何度も書き直させるのはやめたらどうですか。",
+      "audio": "low_002.wav",
+      "style": "calm",
+      "category": "low"
+    },
+    {
+      "id": "low_003",
+      "displayText": "额度快见底了。休息也算一种安排。",
+      "speechText": "もうすぐ使い切りますよ。休むことも、予定に入れたらどうですか。",
+      "audio": "low_003.wav",
+      "style": "calm",
+      "category": "low"
+    },
+    {
+      "id": "empty_001",
+      "displayText": "用完了。……这下总能休息了吧。",
+      "speechText": "使い切りましたね。……これで、やっと休めますか。",
+      "audio": "empty_001.wav",
+      "style": "calm",
+      "category": "empty"
+    },
+    {
+      "id": "empty_002",
+      "displayText": "先把想做的记下来。恢复以后再继续。",
+      "speechText": "やりたいことだけ、先に書いておけば。使えるようになってから、続けてください。",
+      "audio": "empty_002.wav",
+      "style": "calm",
+      "category": "empty"
+    },
+    {
+      "id": "night_002",
+      "displayText": "已经这么晚了。明天再看也一样。",
+      "speechText": "もうこんな時間です。明日見ても、変わらないでしょう。",
+      "audio": "night_002.wav",
+      "style": "calm",
+      "category": "night"
+    },
+    {
+      "id": "night_003",
+      "displayText": "……你还不睡？",
+      "speechText": "……まだ寝ないんですか。",
+      "audio": "night_003.wav",
+      "style": "calm",
+      "category": "night"
+    },
+    {
+      "id": "night_004",
+      "displayText": "我又不会因为你关掉电脑就生气。",
+      "speechText": "パソコンを閉じたくらいで、私が怒るわけないでしょう。",
+      "audio": "night_004.wav",
+      "style": "calm",
+      "category": "night"
+    },
+    {
+      "id": "night_001",
+      "displayText": "存一下。然后去睡觉。",
+      "speechText": "保存して。それから、寝てください。",
+      "audio": "night_001.wav",
+      "style": "soft",
+      "category": "night"
+    },
+    {
+      "id": "error_001",
+      "displayText": "现在读不到。等一下再试吧。",
+      "speechText": "今は読み込めないようです。少し待ってから、もう一度。",
+      "audio": "error_001.wav",
+      "style": "calm",
+      "category": "error"
+    },
+    {
+      "id": "error_002",
+      "displayText": "连接没通。盯着我也没用。……再试一次？",
+      "speechText": "接続できてません。私を見ても無駄です。……もう一度、試しますか。",
+      "audio": "error_002.wav",
+      "style": "calm",
+      "category": "error"
+    },
+    {
+      "id": "drag_001",
+      "displayText": "……这里就可以。",
+      "speechText": "……ここでいいです。",
+      "audio": "drag_001.wav",
+      "style": "calm",
+      "category": "drag"
+    },
+    {
+      "id": "drag_002",
+      "displayText": "搬完了？",
+      "speechText": "移動は終わりましたか。",
+      "audio": "drag_002.wav",
+      "style": "calm",
+      "category": "drag"
+    },
+    {
+      "id": "drag_003",
+      "displayText": "别放在挡住工作的地方。",
+      "speechText": "作業の邪魔になるところには、置かないでください。",
+      "audio": "drag_003.wav",
+      "style": "calm",
+      "category": "drag"
+    },
+    {
+      "id": "refresh_001",
+      "displayText": "看过了。数字在下面。",
+      "speechText": "確認しました。数字は下に出てます。",
+      "audio": "refresh_001.wav",
+      "style": "calm",
+      "category": "refresh"
+    },
+    {
+      "id": "refresh_002",
+      "displayText": "更新好了。",
+      "speechText": "更新できました。",
+      "audio": "refresh_002.wav",
+      "style": "calm",
+      "category": "refresh"
+    },
+    {
+      "id": "refresh_003",
+      "displayText": "嗯。现在是这些。",
+      "speechText": "はい。今は、これだけです。",
+      "audio": "refresh_003.wav",
+      "style": "calm",
+      "category": "refresh"
+    }
+  ]
+}

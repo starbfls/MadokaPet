@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
@@ -251,10 +252,20 @@ namespace MadokaDesktop
         public string ShortName;
         public string Costume;
         public string ImageResource;
+        public string IdleResource;
         public string DialogueResource;
         public PetTheme Theme;
         public string Label { get { return Name + " · " + Costume; } }
+        public Int32Rect SourceCrop { get { var loaded = Image; return imageCrop; } }
         BitmapSource image;
+        Int32Rect imageCrop;
+        int originalWidth, originalHeight;
+        IdleAnimation idle;
+        bool idleLoaded;
+        public IdleAnimation Idle
+        {
+            get { if (!idleLoaded) { idle = string.IsNullOrEmpty(IdleResource) ? null : IdleAnimation.Load(IdleResource, this); idleLoaded = true; } return idle; }
+        }
         public BitmapSource Image
         {
             get
@@ -276,10 +287,24 @@ namespace MadokaDesktop
                         if (right < left) throw new InvalidDataException("Empty portrait: " + ImageResource);
                         left = Math.Max(0, left - 12); top = Math.Max(0, top - 12);
                         right = Math.Min(rgba.PixelWidth - 1, right + 12); bottom = Math.Min(rgba.PixelHeight - 1, bottom + 12);
-                        image = new CroppedBitmap(source, new Int32Rect(left, top, right - left + 1, bottom - top + 1)); image.Freeze();
+                        originalWidth = source.PixelWidth; originalHeight = source.PixelHeight;
+                        imageCrop = new Int32Rect(left, top, right - left + 1, bottom - top + 1);
+                        image = new CroppedBitmap(source, imageCrop); image.Freeze();
                     }
                 }
                 return image;
+            }
+        }
+        public BitmapSource RegisteredFrame(string resource)
+        {
+            var baseImage = Image;
+            using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream(resource))
+            {
+                var source = new BitmapImage(); source.BeginInit(); source.CacheOption = BitmapCacheOption.OnLoad;
+                source.StreamSource = stream; source.EndInit(); source.Freeze();
+                if (source.PixelWidth != originalWidth || source.PixelHeight != originalHeight) throw new InvalidDataException("Idle frame canvas mismatch.");
+                // Every animation frame uses exactly the base crop, never its own visible bounds.
+                var frame = new CroppedBitmap(source, imageCrop); frame.Freeze(); return frame;
             }
         }
     }
@@ -294,6 +319,7 @@ namespace MadokaDesktop
                 return ((IEnumerable)Json.Get(Json.Read(reader.ReadToEnd()), "characters")).Cast<object>().Select(raw => new PetCharacter {
                     Id = Json.Str(Json.Get(raw, "id")), Name = Json.Str(Json.Get(raw, "name")), ShortName = Json.Str(Json.Get(raw, "shortName")),
                     Costume = Json.Str(Json.Get(raw, "costume")), ImageResource = Json.Str(Json.Get(raw, "image")),
+                    IdleResource = Json.Str(Json.Get(raw, "idleAnimation")),
                     DialogueResource = Json.Str(Json.Get(raw, "dialogues")), Theme = new PetTheme(Json.Get(raw, "theme")) }).ToArray();
             }
         }
@@ -330,6 +356,9 @@ namespace MadokaDesktop
         public double Scale = 1;
         public bool Paused;
         public bool Topmost = true;
+        public bool Animate = true;
+        public bool VoiceEnabled;
+        public double VoiceVolume = .5;
         readonly string statePath;
         public PetState(string path = null) { statePath = path ?? Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "state.json"); }
         public static PetState Parse(object data, string path = null)
@@ -341,6 +370,9 @@ namespace MadokaDesktop
             state.Scale = Math.Max(.7, Math.Min(1.5, Json.Number(Json.Get(data, "scale")) ?? 1));
             state.Paused = object.Equals(Json.Get(data, "paused"), true);
             state.Topmost = !object.Equals(Json.Get(data, "topmost"), false);
+            state.Animate = !object.Equals(Json.Get(data, "animate"), false);
+            state.VoiceEnabled = object.Equals(Json.Get(data, "voiceEnabled"), true);
+            state.VoiceVolume = Math.Max(0, Math.Min(1, Json.Number(Json.Get(data, "voiceVolume")) ?? .5));
             return state;
         }
         public static PetState Load(string path = null)
@@ -355,7 +387,7 @@ namespace MadokaDesktop
         }
         public void Save()
         {
-            try { File.WriteAllText(statePath, Json.Codec.Serialize(new { characterId = CharacterId, left = Left, top = Top, scale = Scale, paused = Paused, topmost = Topmost }), new UTF8Encoding(false)); } catch { }
+            try { File.WriteAllText(statePath, Json.Codec.Serialize(new { characterId = CharacterId, left = Left, top = Top, scale = Scale, paused = Paused, topmost = Topmost, animate = Animate, voiceEnabled = VoiceEnabled, voiceVolume = VoiceVolume }), new UTF8Encoding(false)); } catch { }
         }
     }
 
@@ -368,11 +400,21 @@ namespace MadokaDesktop
         readonly DispatcherTimer talkTimer = new DispatcherTimer();
         readonly DispatcherTimer hideTimer = new DispatcherTimer();
         readonly DispatcherTimer refreshTimer = new DispatcherTimer();
+        readonly DispatcherTimer idleTimer = new DispatcherTimer();
+        readonly Stopwatch idleClock = new Stopwatch();
+        readonly ScaleTransform idleBreath = new ScaleTransform(1, 1);
+        IdleTimeline idleTimeline;
+        HairSwayRenderer hairRenderer;
+        readonly Dictionary<string, HairSwayRenderer> hairRenderers = new Dictionary<string, HairSwayRenderer>();
+        int idleFrame;
+        Action<int> idleFrameObserver;
         readonly Image figure = new Image();
         readonly Border bubble = new Border();
         readonly TextBlock bubbleText = new TextBlock();
         readonly TranslateTransform breathing = new TranslateTransform();
         readonly Forms.NotifyIcon tray = new Forms.NotifyIcon();
+        readonly VoicePlayback voice = new VoicePlayback();
+        VoicePack voicePack;
         readonly ScaleTransform scaleTransform = new ScaleTransform(1, 1);
         Window panel;
         StackPanel panelCards;
@@ -404,6 +446,7 @@ namespace MadokaDesktop
                 (smokeDirectory == null ? null : Path.Combine(smokeDirectory, "smoke-state.json")));
             character = CharacterCatalog.Get(state.CharacterId);
             dialogues = new DialogueBook(character.DialogueResource);
+            voicePack = new VoicePack(AppDomain.CurrentDomain.BaseDirectory, character.Id);
             Title = character.Name + " · 桌宠";
             Width = 290; Height = 370;
             AllowsTransparency = true; WindowStyle = WindowStyle.None; Background = Brushes.Transparent;
@@ -417,7 +460,8 @@ namespace MadokaDesktop
             figure.Stretch = Stretch.Uniform;
             figure.Source = character.Image; Icon = character.Image;
             figure.ToolTip = "单击查看额度 · 拖动换位置 · 右键打开菜单";
-            figure.Cursor = Cursors.Hand; figure.RenderTransform = breathing;
+            var motion = new TransformGroup(); motion.Children.Add(idleBreath); motion.Children.Add(breathing);
+            figure.Cursor = Cursors.Hand; figure.RenderTransform = motion; figure.RenderTransformOrigin = new Point(.5, 1);
             RenderOptions.SetBitmapScalingMode(figure, BitmapScalingMode.HighQuality);
             stage.Children.Add(figure);
             bubble.Background = Theme["bubble"]; bubble.BorderBrush = Theme["bubbleBorder"]; bubble.BorderThickness = new Thickness(1);
@@ -442,7 +486,7 @@ namespace MadokaDesktop
                 figure.ReleaseMouseCapture();
                 if (!dragged) TogglePanel();
             };
-            bubble.MouseLeftButtonUp += delegate { bubble.Visibility = Visibility.Hidden; };
+            bubble.MouseLeftButtonUp += delegate { bubble.Visibility = Visibility.Hidden; voice.Stop(); };
             ContextMenu = BuildMenu();
             Loaded += delegate {
                 if (preview) return;
@@ -461,8 +505,13 @@ namespace MadokaDesktop
             hideTimer.Tick += delegate { bubble.Visibility = Visibility.Hidden; hideTimer.Stop(); };
             refreshTimer.Interval = TimeSpan.FromSeconds(60);
             refreshTimer.Tick += delegate { RefreshUsage(false); };
+            idleTimer.Interval = TimeSpan.FromMilliseconds(1000.0 / 30);
+            idleTimer.Tick += delegate { if (idleTimeline != null) ApplyIdlePose(idleTimeline.Sample(idleClock.Elapsed.TotalSeconds)); };
+            if (!preview) SystemParameters.StaticPropertyChanged += MotionSettingsChanged;
             Closed += delegate {
-                closed = true; SaveState(); talkTimer.Stop(); hideTimer.Stop(); refreshTimer.Stop(); client.Stop();
+                closed = true; SaveState(); talkTimer.Stop(); hideTimer.Stop(); refreshTimer.Stop(); idleTimer.Stop(); idleClock.Stop(); client.Stop(); voice.Dispose();
+                hairRenderer = null; hairRenderers.Clear();
+                SystemParameters.StaticPropertyChanged -= MotionSettingsChanged;
                 if (panel != null) panel.Close(); tray.Visible = false; tray.Dispose();
             };
         }
@@ -472,9 +521,13 @@ namespace MadokaDesktop
             if (next.Id == character.Id) return;
             // Load every resource first so a failed load cannot leave a mixed character/theme.
             var nextImage = next.Image;
+            var nextIdle = next.Idle;
             var nextDialogue = new DialogueBook(next.DialogueResource);
+            voice.Stop();
             character = next; dialogues = nextDialogue; state.CharacterId = next.Id;
+            voicePack = new VoicePack(AppDomain.CurrentDomain.BaseDirectory, character.Id);
             figure.Source = nextImage; Icon = nextImage; Title = next.Name + " · 桌宠";
+            StartBreathing();
             hideTimer.Stop(); bubble.Visibility = Visibility.Hidden; bubbleText.Text = "";
             bubble.Background = Theme["bubble"]; bubble.BorderBrush = Theme["bubbleBorder"]; bubbleText.Foreground = Ink;
             ContextMenu = BuildMenu();
@@ -482,7 +535,7 @@ namespace MadokaDesktop
             if (panel != null)
             {
                 BuildPanelContent();
-                panelLine.Text = dialogues.Next("startup"); RenderUsage();
+                SetPanelDialogue("startup"); RenderUsage();
                 panel.UpdateLayout(); PositionPanel();
             }
             // A switch keeps the usage request, snapshot, location and other preferences intact.
@@ -491,17 +544,71 @@ namespace MadokaDesktop
         }
         void StartBreathing()
         {
-            if (!SystemParameters.ClientAreaAnimation) return;
+            idleTimer.Stop(); idleClock.Reset(); idleTimeline = null; hairRenderer = null; idleFrame = 0;
+            breathing.BeginAnimation(TranslateTransform.YProperty, null); breathing.Y = 0;
+            idleBreath.ScaleX = idleBreath.ScaleY = 1; figure.Source = character.Image;
+            if (preview || !state.Animate || !SystemParameters.ClientAreaAnimation || closed) return;
+            if (character.Idle != null)
+            {
+                if (character.Idle.Hair != null && !hairRenderers.TryGetValue(character.Id, out hairRenderer))
+                {
+                    hairRenderer = new HairSwayRenderer(character, character.Idle); hairRenderers.Add(character.Id, hairRenderer);
+                }
+                idleTimeline = new IdleTimeline(character.Idle); idleClock.Start(); idleTimer.Start(); return;
+            }
             var animation = new DoubleAnimation(0, -2.5, TimeSpan.FromSeconds(2.4)) { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever,
                 EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut } };
             breathing.BeginAnimation(TranslateTransform.YProperty, animation);
+        }
+        void ApplyIdlePose(IdlePose pose)
+        {
+            var animation = character.Idle;
+            if (animation == null) return;
+            var next = hairRenderer == null ? animation.Frames[pose.Frame] : hairRenderer.Render(pose.Frame, pose.HairPhase);
+            if (figure.Source != next) figure.Source = next;
+            idleFrame = pose.Frame;
+            if (idleFrameObserver != null) idleFrameObserver(pose.Frame);
+            idleBreath.ScaleX = pose.ScaleX; idleBreath.ScaleY = pose.ScaleY;
+        }
+        void SetIdleMotion(bool enabled) { state.Animate = enabled; StartBreathing(); SaveState(); }
+        void MotionSettingsChanged(object sender, PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName == "ClientAreaAnimation" && !closed) Dispatcher.BeginInvoke(new Action(StartBreathing));
         }
         void Say(string category)
         {
             if (state.Paused) return;
             bubbleText.Text = dialogues.Next(category); bubble.Visibility = Visibility.Visible; bubble.Opacity = 0;
             bubble.BeginAnimation(OpacityProperty, new DoubleAnimation(1, TimeSpan.FromMilliseconds(200)));
-            hideTimer.Stop(); hideTimer.Start();
+            hideTimer.Stop(); hideTimer.Interval = TimeSpan.FromSeconds(9); hideTimer.Start();
+            PlayVoice(bubbleText.Text, true);
+        }
+        void PlayVoice(string caption, bool inBubble)
+        {
+            voice.Stop();
+            if (preview || !state.VoiceEnabled || closed) return;
+            voice.Play(voicePack.AudioFor(caption), state.VoiceVolume, seconds => {
+                if (!inBubble || bubbleText.Text != caption || bubble.Visibility != Visibility.Visible) return;
+                hideTimer.Stop(); hideTimer.Interval = TimeSpan.FromSeconds(Math.Max(9, seconds + .7)); hideTimer.Start();
+            });
+        }
+        void SetPanelDialogue(string category)
+        {
+            if (panelLine == null) return;
+            panelLine.Text = dialogues.Next(category); PlayVoice(panelLine.Text, false);
+        }
+        void SetVoiceEnabled(bool enabled) { state.VoiceEnabled = enabled; if (!enabled) voice.Stop(); SaveState(); }
+        void SetVoiceVolume(double value) { state.VoiceVolume = value; voice.SetVolume(value); SaveState(); }
+        void PreviewVoice()
+        {
+            voicePack = new VoicePack(AppDomain.CurrentDomain.BaseDirectory, character.Id);
+            var line = voicePack.FirstAvailable;
+            if (line == null)
+            {
+                MessageBox.Show(this, "这个角色还没有可播放的语音。\n音频准备好后，放入对应角色的语音包即可。", "语音尚未准备好", MessageBoxButton.OK, MessageBoxImage.Information); return;
+            }
+            SetVoiceEnabled(true); bubbleText.Text = line.Caption; bubble.Visibility = Visibility.Visible; bubble.Opacity = 1;
+            hideTimer.Stop(); hideTimer.Interval = TimeSpan.FromSeconds(9); hideTimer.Start(); PlayVoice(line.Caption, true);
         }
         string AmbientCategory()
         {
@@ -528,6 +635,18 @@ namespace MadokaDesktop
             add("换一句台词", delegate { Say(AmbientCategory()); });
             var pause = new MenuItem { Header = "暂停随机台词", IsCheckable = true, IsChecked = state.Paused };
             pause.Click += delegate { SetPaused(pause.IsChecked); }; menu.Items.Add(pause);
+            var motion = new MenuItem { Header = "暂停待机动画", IsCheckable = true, IsChecked = !state.Animate };
+            motion.Click += delegate { SetIdleMotion(!motion.IsChecked); }; menu.Items.Add(motion);
+            var voiceOption = new MenuItem { Header = "启用日语语音", IsCheckable = true, IsChecked = state.VoiceEnabled };
+            voiceOption.Click += delegate { SetVoiceEnabled(voiceOption.IsChecked); }; menu.Items.Add(voiceOption);
+            var volume = new MenuItem { Header = "语音音量" };
+            foreach (var level in new[] { 0.0, .25, .5, .75, 1.0 })
+            {
+                var selected = level; var item = new MenuItem { Header = (level * 100).ToString("0") + "%", IsCheckable = true };
+                item.Click += delegate { SetVoiceVolume(selected); }; volume.Items.Add(item);
+                volume.SubmenuOpened += delegate { item.IsChecked = Math.Abs(state.VoiceVolume - selected) < .001; };
+            }
+            menu.Items.Add(volume); add("试听角色语音", PreviewVoice);
             var pinned = new MenuItem { Header = "始终置顶", IsCheckable = true, IsChecked = state.Topmost };
             pinned.Click += delegate { Topmost = state.Topmost = pinned.IsChecked; if (panel != null) panel.Topmost = Topmost; SaveState(); }; menu.Items.Add(pinned);
             var sizes = new MenuItem { Header = "人物大小" };
@@ -539,7 +658,7 @@ namespace MadokaDesktop
             }
             menu.Items.Add(sizes); add("移回屏幕右下角", delegate { DefaultPosition(); SaveState(); });
             menu.Items.Add(new Separator()); add("退出" + character.ShortName, delegate { Close(); });
-            menu.Opened += delegate { pause.IsChecked = state.Paused; pinned.IsChecked = Topmost; };
+            menu.Opened += delegate { pause.IsChecked = state.Paused; motion.IsChecked = !state.Animate; pinned.IsChecked = Topmost; voiceOption.IsChecked = state.VoiceEnabled; };
             return menu;
         }
         void SetupTray()
@@ -560,7 +679,12 @@ namespace MadokaDesktop
             menu.Items.Add("查看用量", null, delegate { OpenPanel(); });
             var pause = new Forms.ToolStripMenuItem("暂停随机台词") { CheckOnClick = true, Checked = state.Paused };
             pause.Click += delegate { SetPaused(pause.Checked); }; menu.Items.Add(pause);
-            menu.Opening += delegate { pause.Checked = state.Paused; };
+            var motion = new Forms.ToolStripMenuItem("暂停待机动画") { CheckOnClick = true, Checked = !state.Animate };
+            motion.Click += delegate { SetIdleMotion(!motion.Checked); }; menu.Items.Add(motion);
+            var voiceOption = new Forms.ToolStripMenuItem("启用日语语音") { CheckOnClick = true, Checked = state.VoiceEnabled };
+            voiceOption.Click += delegate { SetVoiceEnabled(voiceOption.Checked); }; menu.Items.Add(voiceOption);
+            menu.Items.Add("试听角色语音", null, delegate { PreviewVoice(); });
+            menu.Opening += delegate { pause.Checked = state.Paused; motion.Checked = !state.Animate; voiceOption.Checked = state.VoiceEnabled; };
             menu.Items.Add("退出", null, delegate { Close(); });
             var previous = tray.ContextMenuStrip; tray.ContextMenuStrip = menu;
             if (previous != null) previous.Dispose();
@@ -570,7 +694,7 @@ namespace MadokaDesktop
         void SetPaused(bool paused)
         {
             state.Paused = paused;
-            if (paused) { bubble.Visibility = Visibility.Hidden; hideTimer.Stop(); }
+            if (paused) { bubble.Visibility = Visibility.Hidden; hideTimer.Stop(); voice.Stop(); }
             SaveState();
         }
         void SetScale(double scale)
@@ -613,7 +737,7 @@ namespace MadokaDesktop
         {
             if (panel == null) CreatePanel();
             bubble.Visibility = Visibility.Hidden;
-            panelLine.Text = dialogues.Next(fetchError == null ? "click" : "error");
+            SetPanelDialogue(fetchError == null ? "click" : "error");
             RenderUsage(); PositionPanel(); panel.Show(); panel.Activate();
             if (!fetching && (snapshot == null || fetchError != null || DateTime.Now - snapshot.FetchedAt > TimeSpan.FromSeconds(15))) RefreshUsage(false);
         }
@@ -678,7 +802,7 @@ namespace MadokaDesktop
             panelStatus = Text("正在读取额度…", 10.5, Muted); panelStatus.Margin = new Thickness(0, 5, 0, 12); stack.Children.Add(panelStatus);
             var buttons = new StackPanel { Orientation = Orientation.Horizontal };
             refreshButton = MakeButton("刷新额度", true); refreshButton.Click += delegate { RefreshUsage(true); }; buttons.Children.Add(refreshButton);
-            var say = MakeButton("说点什么"); say.Click += delegate { panelLine.Text = dialogues.Next(AmbientCategory()); }; buttons.Children.Add(say);
+            var say = MakeButton("说点什么"); say.Click += delegate { SetPanelDialogue(AmbientCategory()); }; buttons.Children.Add(say);
             stack.Children.Add(buttons);
             var note = Text("台词为同人原创 · 本地随机播放", 10, Muted); note.Margin = new Thickness(0, 13, 0, 0); stack.Children.Add(note);
         }
@@ -746,7 +870,7 @@ namespace MadokaDesktop
                 var result = await Task.Run(() => client.ReadAsync());
                 if (closed) return;
                 snapshot = result; fetchError = null;
-                if (requested && panelLine != null) panelLine.Text = dialogues.Next("refresh");
+                if (requested && panelLine != null) SetPanelDialogue("refresh");
             }
             catch (UsageUnavailable ex) { if (!closed) fetchError = ex.Message; }
             catch { if (!closed) fetchError = "暂时无法读取额度，请稍后刷新。"; }
@@ -781,13 +905,96 @@ namespace MadokaDesktop
                 }
             }
         }
+        public void RenderIdlePreview(string directory)
+        {
+            Directory.CreateDirectory(directory);
+            SwitchCharacter("madoka"); SetScale(1);
+            var originalStage = (Grid)Content; Content = null; originalStage.Children.Remove(figure);
+            var stage = new Grid { Width = 250, Height = 282, Background = Theme["preview"] };
+            stage.Children.Add(figure);
+            stage.Measure(new Size(250, 282)); stage.Arrange(new Rect(0, 0, 250, 282)); stage.UpdateLayout();
+            var framesDirectory = Path.Combine(directory, "madoka-idle-frames"); Directory.CreateDirectory(framesDirectory);
+            var animation = character.Idle;
+            hairRenderer = animation.Hair == null ? null : new HairSwayRenderer(character, animation);
+            const int count = 240; const double fps = 25;
+            for (int i = 0; i < count; i++)
+            {
+                double seconds = i / fps;
+                var pose = animation.PoseAt(seconds, seconds < 8 ? 4.6 : 9.0, true);
+                ApplyIdlePose(pose); stage.UpdateLayout();
+                SaveVisual(stage, 250, 282, Path.Combine(framesDirectory, "frame-" + i.ToString("0000") + ".png"));
+            }
+            // Exact runtime frames shown at normal size and as a face close-up for registration QA.
+            var visual = new DrawingVisual(); RenderOptions.SetBitmapScalingMode(visual, BitmapScalingMode.HighQuality);
+            using (var dc = visual.RenderOpen())
+            {
+                dc.DrawRectangle(Theme["preview"], null, new Rect(0, 0, 750, 440));
+                var crop = character.SourceCrop;
+                for (int i = 0; i < 3; i++)
+                {
+                    var label = new[] { "Open", "Half", "Closed" }[i];
+                    dc.DrawText(new FormattedText(label, CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
+                        new Typeface("Segoe UI"), 13, Ink, 1.0), new Point(i * 250 + 14, 9));
+                    var image = animation.Frames[i];
+                    double scale = Math.Min(224.0 / image.PixelWidth, 254.0 / image.PixelHeight);
+                    dc.DrawImage(image, new Rect(i * 250 + (250 - image.PixelWidth * scale) / 2, 286 - image.PixelHeight * scale, image.PixelWidth * scale, image.PixelHeight * scale));
+                    var face = new CroppedBitmap(image, new Int32Rect(280 - crop.X, 395 - crop.Y, 470, 265));
+                    dc.DrawImage(face, new Rect(i * 250 + 7, 301, 236, 133));
+                }
+            }
+            SaveVisual(visual, 750, 440, Path.Combine(directory, "madoka-idle-contact.png"));
+            if (hairRenderer != null)
+            {
+                var hairVisual = new DrawingVisual(); RenderOptions.SetBitmapScalingMode(hairVisual, BitmapScalingMode.HighQuality);
+                using (var dc = hairVisual.RenderOpen())
+                {
+                    dc.DrawRectangle(Theme["preview"], null, new Rect(0, 0, 900, 610));
+                    var crop = character.SourceCrop;
+                    for (int i = 0; i < 3; i++)
+                    {
+                        double phase = new[] { .75, 0, .25 }[i];
+                        var source = hairRenderer.Render(0, phase);
+                        var bytes = new byte[source.PixelWidth * source.PixelHeight * 4]; source.CopyPixels(bytes, source.PixelWidth * 4, 0);
+                        var snapshotImage = BitmapSource.Create(source.PixelWidth, source.PixelHeight, 96, 96, PixelFormats.Bgra32, null, bytes, source.PixelWidth * 4);
+                        snapshotImage.Freeze();
+                        dc.DrawText(new FormattedText(new[] { "Sway left", "Rest", "Sway right" }[i], CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
+                            new Typeface("Segoe UI"), 13, Ink, 1.0), new Point(i * 300 + 14, 9));
+                        double scale = Math.Min(224.0 / source.PixelWidth, 254.0 / source.PixelHeight);
+                        dc.DrawImage(snapshotImage, new Rect(i * 300 + (300 - source.PixelWidth * scale) / 2, 286 - source.PixelHeight * scale, source.PixelWidth * scale, source.PixelHeight * scale));
+                        var head = new CroppedBitmap(snapshotImage, new Int32Rect(0, 415 - crop.Y, snapshotImage.PixelWidth, 310));
+                        dc.DrawImage(head, new Rect(i * 300 + 6, 305, 288, 111));
+                        if (animation.Skirt != null)
+                        {
+                            var region = animation.Skirt.Region;
+                            var skirt = new CroppedBitmap(snapshotImage, new Int32Rect(region.X - crop.X, region.Y - crop.Y, region.Width, region.Height));
+                            dc.DrawImage(skirt, new Rect(i * 300 + 6, 435, 288, 158));
+                        }
+                    }
+                }
+                SaveVisual(hairVisual, 900, 610, Path.Combine(directory, "madoka-hair-contact.png"));
+            }
+            foreach (var still in new[] { 0, 30, 90, 116, 118, 120 })
+                File.Copy(Path.Combine(framesDirectory, "frame-" + still.ToString("0000") + ".png"), Path.Combine(directory, "madoka-idle-still-" + still + ".png"), true);
+            File.WriteAllText(Path.Combine(directory, "idle-preview-timing.json"), Json.Codec.Serialize(new {
+                fps = fps, frames = count, durationSeconds = count / fps, blinkStarts = new[] { 4.6, 9.0 },
+                blinkDurationSeconds = animation.BlinkDuration, maximumVerticalMotionAtNativeSize = 254 * animation.ScaleY,
+                maximumHorizontalExpansionAtNativeSize = 224 * animation.ScaleX, feetAnchored = true,
+                maximumHairDisplacementAtNativeSize = animation.Hair == null ? 0 : animation.Hair.Amplitude * 254 / character.Image.PixelHeight,
+                maximumSkirtDisplacementAtNativeSize = animation.Skirt == null ? 0 : animation.Skirt.Amplitude * 254 / character.Image.PixelHeight,
+                hairCacheBytes = hairRenderer == null ? 0 : hairRenderer.CacheBytes,
+                note = "Rendered using the same frames and pose evaluator as the desktop pet; fixed blink times for repeatable preview." }), Encoding.UTF8);
+        }
         async void RunSmoke(string directory)
         {
+            string smokeStep = "open";
             try
             {
                 Directory.CreateDirectory(directory);
                 OpenPanel();
+                // Automated controls are driven below; avoid capturing the user's desktop clicks.
+                IsHitTestVisible = false; panel.IsHitTestVisible = false;
                 var originalPanel = panel;
+                smokeStep = "picker";
                 // Exercise the real selector while the async fetch is still in flight.
                 characterButtons["rinze"].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 bool switchedWhileFetching = character.Id == "rinze" && figure.Source == character.Image &&
@@ -795,6 +1002,7 @@ namespace MadokaDesktop
                 var deadline = DateTime.UtcNow.AddSeconds(30);
                 while (fetching && DateTime.UtcNow < deadline) await Task.Delay(200);
                 await Task.Delay(500);
+                smokeStep = "context switch";
                 var usageBefore = snapshot;
                 var positionBefore = new Point(Left, Top);
                 var characterMenu = (MenuItem)ContextMenu.Items[0];
@@ -802,14 +1010,62 @@ namespace MadokaDesktop
                 madokaOption.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
                 bool switchedBack = character.Id == "madoka" && ReferenceEquals(panel, originalPanel) &&
                     figure.Source == CharacterCatalog.Get("madoka").Image && bubbleText.Text.Length == 0;
+                bool nativeBlink = !state.Animate || !SystemParameters.ClientAreaAnimation;
+                bool nativeHairSway = !state.Animate || !SystemParameters.ClientAreaAnimation;
+                bool nativeSkirtSway = nativeHairSway;
+                var hairCacheBefore = hairRenderer;
+                smokeStep = "native motion: " + character.Id;
+                if (state.Animate && SystemParameters.ClientAreaAnimation)
+                {
+                    bool sawHalf = false, sawClosed = false, returnedOpen = false;
+                    idleFrameObserver = frame => { if (frame == 1) sawHalf = true; if (frame == 2) sawClosed = true; if (sawHalf && sawClosed && frame == 0) returnedOpen = true; };
+                    var hairBefore = HairSwayTests.Pixels(hairRenderer.Output);
+                    await Task.Delay(1200);
+                    var hairAfter = HairSwayTests.Pixels(hairRenderer.Output);
+                    nativeHairSway = !hairBefore.SequenceEqual(hairAfter) && ReferenceEquals(hairCacheBefore, hairRenderer);
+                    var skirt = character.Idle.Skirt.Region; var crop = character.SourceCrop;
+                    int stride = hairRenderer.Output.PixelWidth * 4;
+                    nativeSkirtSway = false;
+                    for (int y = skirt.Y - crop.Y; y < skirt.Y + skirt.Height - crop.Y; y++)
+                        for (int x = skirt.X - crop.X; x < skirt.X + skirt.Width - crop.X; x++)
+                        {
+                            int p = y * stride + x * 4;
+                            if (hairBefore[p] != hairAfter[p] || hairBefore[p + 1] != hairAfter[p + 1] || hairBefore[p + 2] != hairAfter[p + 2] || hairBefore[p + 3] != hairAfter[p + 3]) nativeSkirtSway = true;
+                        }
+                    var blinkDeadline = idleClock.Elapsed.TotalSeconds + 20;
+                    while (idleClock.Elapsed.TotalSeconds < blinkDeadline)
+                    {
+                        if (returnedOpen) break;
+                        await Task.Delay(25);
+                    }
+                    idleFrameObserver = null;
+                    nativeBlink = returnedOpen;
+                }
+                var silentWave = VoiceTests.SilentWave(directory);
+                var pausedBeforeVoice = state.Paused;
+                voice.Play(silentWave, 0); SetPaused(true);
+                bool voiceStoppedOnPause = !voice.IsActive; SetPaused(pausedBeforeVoice);
+                var enabledBeforeVoice = state.VoiceEnabled;
+                voice.Play(silentWave, 0); SetVoiceEnabled(false);
+                bool voiceSwitchStops = !voice.IsActive; SetVoiceEnabled(enabledBeforeVoice);
+                var animateBefore = state.Animate;
+                smokeStep = "motion pause";
+                SetIdleMotion(false);
+                bool motionPause = !idleTimer.IsEnabled && idleTimeline == null && hairRenderer == null && idleBreath.ScaleX == 1 && idleBreath.ScaleY == 1 && figure.Source == character.Image;
+                SetIdleMotion(animateBefore);
                 var trayCharacters = (Forms.ToolStripMenuItem)tray.ContextMenuStrip.Items[1];
+                smokeStep = "tray switch";
                 var rinzeOption = trayCharacters.DropDownItems.Cast<Forms.ToolStripMenuItem>().First(m => m.Text.StartsWith("杜野凛世"));
+                voice.Play(silentWave, 0);
                 rinzeOption.PerformClick();
+                bool voiceStoppedOnCharacterSwitch = !voice.IsActive;
                 bool traySwitchWorks = character.Id == "rinze" && tray.Text.StartsWith("杜野凛世");
+                bool animationStoppedOnSwitch = idleTimeline == null && hairRenderer == null && !idleTimer.IsEnabled && idleBreath.ScaleY == 1 && figure.Source == character.Image;
                 bool preservedUsage = ReferenceEquals(usageBefore, snapshot);
                 bool preservedPosition = Math.Abs(Left - positionBefore.X) < .1 && Math.Abs(Top - positionBefore.Y) < .1;
                 bool persisted = PetState.Load(Path.Combine(directory, "smoke-state.json")).CharacterId == "rinze";
                 var pauseBefore = state.Paused;
+                smokeStep = "pause and scale";
                 SetPaused(true);
                 bool pausedCorrectly = bubble.Visibility == Visibility.Hidden;
                 SetPaused(pauseBefore);
@@ -818,20 +1074,26 @@ namespace MadokaDesktop
                 bool scaledCorrectly = Math.Abs(Width - 348) < .1;
                 SetScale(scaleBefore);
                 bool ownershipCorrect = ReferenceEquals(panel.Owner, this) && IsVisible && panel.IsVisible;
+                smokeStep = "report: " + panel.IsVisible;
                 panel.UpdateLayout();
                 SaveVisual((Visual)panel.Content, (int)Math.Ceiling(panel.Width), (int)Math.Ceiling(panel.ActualHeight), Path.Combine(directory, "usage-live.png"));
                 var report = new { ok = ownershipCorrect && pausedCorrectly && scaledCorrectly && snapshot != null && fetchError == null &&
-                        switchedWhileFetching && switchedBack && traySwitchWorks && preservedUsage && preservedPosition && persisted,
+                        switchedWhileFetching && switchedBack && traySwitchWorks && preservedUsage && preservedPosition && persisted &&
+                        nativeBlink && nativeHairSway && nativeSkirtSway && motionPause && animationStoppedOnSwitch && voiceStoppedOnPause && voiceSwitchStops && voiceStoppedOnCharacterSwitch,
                     petVisible = IsVisible, panelVisible = panel.IsVisible, panelOwnership = ownershipCorrect,
                     pauseWorks = pausedCorrectly, scaleWorks = scaledCorrectly, quotaLoaded = snapshot != null,
                     characterPickerWorks = switchedWhileFetching, rightClickSwitchWorks = switchedBack, traySwitchWorks = traySwitchWorks,
                     usagePreserved = preservedUsage, positionPreserved = preservedPosition, selectionSaved = persisted,
+                    nativeBlinkPlayed = nativeBlink, motionPauseWorks = motionPause, animationStoppedOnSwitch = animationStoppedOnSwitch,
+                    nativeHairSwayPlayed = nativeHairSway, nativeSkirtSwayPlayed = nativeSkirtSway, hairCacheReused = hairCacheBefore == null || ReferenceEquals(hairCacheBefore, hairRenderers["madoka"]),
+                    systemAnimationEnabled = SystemParameters.ClientAreaAnimation,
+                    voiceStoppedOnPause = voiceStoppedOnPause, voiceToggleStopsPlayback = voiceSwitchStops, voiceStoppedOnCharacterSwitch = voiceStoppedOnCharacterSwitch,
                     error = fetchError, timestamp = DateTime.Now.ToString("o") };
                 File.WriteAllText(Path.Combine(directory, "ui-smoke.json"), Json.Codec.Serialize(report), Encoding.UTF8);
             }
             catch (Exception ex)
             {
-                File.WriteAllText(Path.Combine(directory, "ui-smoke.json"), Json.Codec.Serialize(new { ok = false, errorType = ex.GetType().Name, message = ex.Message }), Encoding.UTF8);
+                File.WriteAllText(Path.Combine(directory, "ui-smoke.json"), Json.Codec.Serialize(new { ok = false, step = smokeStep, errorType = ex.GetType().Name, message = ex.ToString() }), Encoding.UTF8);
             }
             finally { Close(); }
         }
@@ -850,6 +1112,7 @@ namespace MadokaDesktop
         {
             try
             {
+                if (args.Length > 0 && args[0] == "--voice-smoke") return VoiceTests.Smoke(args.Length > 1 ? args[1] : "qa");
                 if (args.Length > 0 && args[0] == "--self-test")
                 {
                     SelfTest.Run(args.Length > 1 ? args[1] : "self-test.txt"); return 0;
@@ -870,6 +1133,10 @@ namespace MadokaDesktop
                 if (args.Length > 0 && args[0] == "--preview")
                 {
                     new PetWindow(true).RenderPreview(args.Length > 1 ? args[1] : "qa"); return 0;
+                }
+                if (args.Length > 0 && args[0] == "--idle-preview")
+                {
+                    new PetWindow(true).RenderIdlePreview(args.Length > 1 ? args[1] : "qa"); return 0;
                 }
                 bool created;
                 using (var mutex = new Mutex(true, args.Length > 0 && args[0] == "--smoke" ? "Local\\MadokaDesktopPet_Smoke" : "Local\\MadokaDesktopPet_1", out created))
@@ -946,8 +1213,11 @@ namespace MadokaDesktop
                 for (int i = 3; i < pixels.Length; i += 4) { if (pixels[i] == 0) transparent++; if (pixels[i] > 200) opaque++; }
                 Require(transparent > image.PixelWidth * image.PixelHeight / 5 && opaque > 10000, "real transparent background and visible figure: " + profile.Id);
             }
+            IdleAnimationTests.Run(Require);
+            HairSwayTests.Run(Require, Path.GetDirectoryName(Path.GetFullPath(output)));
+            VoiceTests.Run(Require, Path.GetDirectoryName(Path.GetFullPath(output)));
             var parent = Path.GetDirectoryName(Path.GetFullPath(output)); Directory.CreateDirectory(parent);
-            File.WriteAllText(output, "PASS: " + checks + " assertions\nQuota parsing, freshness, character palettes/resources, both dialogue pools, transparent portraits, legacy state and selection persistence.\n", Encoding.UTF8);
+            File.WriteAllText(output, "PASS: " + checks + " assertions\nQuota parsing, character switching, dialogue pools, legacy preferences, idle frame registration/alpha, blink timing, restrained breath and animation pause persistence.\n", Encoding.UTF8);
         }
     }
 }

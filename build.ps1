@@ -10,10 +10,13 @@ $compileArgs = @('/nologo', '/target:winexe', '/platform:anycpu', '/optimize+', 
 foreach ($reference in $references) { $compileArgs += '/reference:' + (Join-Path $framework $reference) }
 $compileArgs += '/resource:' + (Join-Path $taskRoot 'assets\madoka.png') + ',madoka.png'
 $compileArgs += '/resource:' + (Join-Path $taskRoot 'assets\rinze.png') + ',rinze.png'
+foreach ($assetName in @('madoka-blink-half.png','madoka-blink-closed.png','madoka-idle.json')) {
+    $compileArgs += '/resource:' + (Join-Path $taskRoot ('assets\' + $assetName)) + ',' + $assetName
+}
 $compileArgs += '/resource:' + (Join-Path $taskRoot 'dialogues.json') + ',dialogues.json'
 $compileArgs += '/resource:' + (Join-Path $taskRoot 'dialogues.rinze.json') + ',dialogues.rinze.json'
 $compileArgs += '/resource:' + (Join-Path $taskRoot 'characters.json') + ',characters.json'
-$compileArgs += Join-Path $taskRoot 'src\MadokaPet.cs'
+$compileArgs += @(Get-ChildItem -LiteralPath (Join-Path $taskRoot 'src') -Filter '*.cs' | Sort-Object Name | ForEach-Object { $_.FullName })
 & $compiler @compileArgs
 if ($LASTEXITCODE -ne 0) { throw 'Build failed.' }
 Write-Output (Join-Path $taskRoot $OutputName)

@@ -1,0 +1,10 @@
+Mode: built-in ImageGen edit, transparent background.
+Edit target for both jobs: assets/madoka.png (1024 x 1536).
+
+Shared constraints: registered animation source, not a redesign. Preserve exact canvas, position, scale, pose, silhouette, face shape and tilt, hair strands, burgundy beret and clips, clothing, hand, legs, boots, linework, colors and alpha. Change only the eye interiors/eyelids. Preserve the neutral aloof expression and original tiny round mouth. No head/body motion, resizing, recentering, relighting, borders, props, effects, text or shadows. One frame per image, not a sprite sheet.
+
+Half job: upper lids lowered halfway toward a natural blink, partial violet irises still visible. Keep lower eye corners, eyelash anchors and gaze position aligned with the base. No smiling eyebrows or changed blush.
+
+Closed job: both eyes gently shut, fine relaxed eyelash lines at the original positions, no irises or eye whites. Preserve hair overlaps, eye corners and relative eye heights. Neutral and calm, not smiling or laughing.
+
+Selected output pixels are composited only inside two recorded eye regions with an 8-pixel edge feather. The base image and its alpha are preserved, and the decoded output is checked for zero visible changes outside those regions. The compositor does not draw eyelids; all new eyelid art comes from ImageGen.

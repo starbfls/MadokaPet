@@ -6,6 +6,7 @@
       "shortName": "円香",
       "costume": "和风服装",
       "image": "madoka.png",
+      "idleAnimation": "madoka-idle.json",
       "dialogues": "dialogues.json",
       "theme": {
         "ink": "#392D38",

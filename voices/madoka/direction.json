@@ -1,0 +1,12 @@
+{
+  "basis": "用户对 OurSTREAM 首轮三句试听的反馈",
+  "acceptedSample": "night_001",
+  "acceptedRawAudioSha256": "cdde5b72182062839aebbab04b008b8abf784c21cd31730e71d59f8a1fc36161",
+  "preferredReference": "ourstream-support",
+  "notes": [
+    "第三句的整体方向最好，后续以相同参考语音为起点。",
+    "第一句过于着急，需要更从容的节奏和停顿。",
+    "第二句句尾上扬，不符合用户希望的円香对制作人的语气。",
+    "金属感整体较少，优先调整节奏与句尾，不额外改变音高或降噪强度。"
+  ]
+}

@@ -1,0 +1,24 @@
+{
+  "frames": ["madoka.png", "madoka-blink-half.png", "madoka-blink-closed.png"],
+  "blinkMinimumSeconds": 4.5,
+  "blinkMaximumSeconds": 8.5,
+  "closingSeconds": 0.07,
+  "closedSeconds": 0.08,
+  "openingSeconds": 0.07,
+  "breathPeriodSeconds": 4.8,
+  "breathScaleY": 0.003,
+  "breathScaleX": 0.0006,
+  "hair": {
+    "periodSeconds": 4.8,
+    "amplitudeSourcePixels": 18,
+    "phaseCount": 32,
+    "regions": [
+      {"x": 100, "y": 420, "width": 209, "height": 310},
+      {"x": 770, "y": 430, "width": 150, "height": 290}
+    ]
+  },
+  "skirt": {
+    "amplitudeSourcePixels": 12,
+    "region": {"x": 280, "y": 960, "width": 530, "height": 290}
+  }
+}

@@ -1,5 +1,66 @@
-state.json
-*.log
+# Local pet preferences and verification output (may contain live quota data).
+/state.json
 /qa/
+*.log
+
+# Compiled binaries and release archives; keep source assets in Git.
 *.exe
+*.pdb
 *.zip
+*.7z
+*.rar
+**/bin/
+**/obj/
+
+# Python caches and local environments used by the voice tools.
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+
+# Local editor settings, credentials and temporary files.
+.vs/
+.idea/
+*.user
+*.suo
+.env
+.env.*
+!.env.example
+!.env.*.example
+*.tmp
+*.partial
+*.bak
+Thumbs.db
+Desktop.ini
+.DS_Store
+
+# Voice recordings and generated packs stay local. Keep README, manifests,
+# Japanese scripts and voice direction notes versioned.
+/voices/**/*.wav
+/voices/**/*.mp3
+/voices/**/*.flac
+/voices/**/*.ogg
+/voices/**/*.opus
+/voices/**/*.m4a
+/voices/**/*.aac
+/voices/**/*.wma
+/voices/**/*.generated.json
+/voices/**/generation-settings.json
+/voices/**/references/
+/voices/**/revisions/
+/voices/**/input/
+/voices/**/output/
+
+# Downloaded or trained model weights are distributed separately.
+*.ckpt
+*.pth
+*.pt
+*.safetensors
+*.onnx
+
+# One-off transcript approval imports private, machine-specific screenshots.
+/tools/confirm-madoka1-transcripts.py
+
+# Intentionally keep artwork/, assets/ and previews/: the asset rebuild tools
+# and README depend on them. Raw test frames and screenshots belong in qa/.
