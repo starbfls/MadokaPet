@@ -11,7 +11,7 @@
 | `assets/madoka-blink-half.png`、`assets/madoka-blink-closed.png`、`assets/madoka-idle.json` | 编译时嵌入的运行资源；缺少它们会影响重建。 |
 | `artwork/madoka-idle/` | 眨眼原始生成图与提示词，约 3.09 MiB；`tools/AssembleBlink.cs` 从这里重建最终素材。 |
 | `previews/` 现有三个文件 | README 使用的动画 GIF 和两张动作对照图，合计约 4.52 MiB。它们是文档素材，可提交；测试原始帧仍留在 `qa/`。 |
-| `voices/README.md`、`voices/madoka/manifest.json`、`voices/madoka/scripts-ja.json` | 语音安装说明、字幕映射与日语配音稿；不包含音频或模型。 |
+| `voices/README.md`、`voices/madoka/manifest.json`、`dialogues.madoka.json`、`dialogues.madoka.ja.json`、`dialogues.rinze.json`、`dialogues.rinze.ja.json` | 语音安装说明、字幕映射与两位角色逐条对应的中日文台词；不包含音频或模型。 |
 | `voices/madoka/direction.json` | 配音方向和试听反馈，可随语音开发资料保留。 |
 | `tools/AssembleBlink.cs`、`tools/build-idle-assets.ps1`、`tools/encode-idle-preview.py` | README 提到的素材重建和预览工具。 |
 | 其余通用语音脚本 | 安装、下载、启动、生成、检查、切片及导入工具，可以随语音功能提交。部分默认使用 `D:\AI\MadokaVoice`，运行前应检查路径和依赖。 |
@@ -44,6 +44,6 @@
 
 ## 提交前的文档整理
 
-`voices/README.md` 仍写着“10 条配音稿，尚无录音”，而当前清单及项目 README 已记录 49 条配音；`docs/voice-next-steps.md` 也混有早期计划和当前结果。提交语音功能前，应统一这些说明。本次仅整理忽略规则与文件取舍，未改动已有功能和实验记录。
+`voices/README.md`、项目 README 与语音说明已统一当前台词文件名和配音状态：円香 49 条配音，凛世 51 条日文稿。语音说明中仍保留早期准备流程及实验记录，阅读时应结合其中的当前结果。
 
 `.gitignore` 不会删除本机文件，也不会自动移除已跟踪文件。本次检查没有发现已跟踪文件被新规则误排除，未执行暂存、提交或推送。

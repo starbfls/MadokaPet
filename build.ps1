@@ -13,7 +13,7 @@ $compileArgs += '/resource:' + (Join-Path $taskRoot 'assets\rinze.png') + ',rinz
 foreach ($assetName in @('madoka-blink-half.png','madoka-blink-closed.png','madoka-idle.json')) {
     $compileArgs += '/resource:' + (Join-Path $taskRoot ('assets\' + $assetName)) + ',' + $assetName
 }
-$compileArgs += '/resource:' + (Join-Path $taskRoot 'dialogues.json') + ',dialogues.json'
+$compileArgs += '/resource:' + (Join-Path $taskRoot 'dialogues.madoka.json') + ',dialogues.madoka.json'
 $compileArgs += '/resource:' + (Join-Path $taskRoot 'dialogues.rinze.json') + ',dialogues.rinze.json'
 $compileArgs += '/resource:' + (Join-Path $taskRoot 'characters.json') + ',characters.json'
 $compileArgs += @(Get-ChildItem -LiteralPath (Join-Path $taskRoot 'src') -Filter '*.cs' | Sort-Object Name | ForEach-Object { $_.FullName })

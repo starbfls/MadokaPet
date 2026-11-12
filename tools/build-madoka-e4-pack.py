@@ -30,8 +30,8 @@ def save_json(path, data):
 
 
 def make_manifest():
-    dialogues = json.loads((PROJECT / 'dialogues.json').read_text(encoding='utf-8-sig'))
-    scripts = json.loads((PROJECT / 'voices/madoka/scripts-ja.json').read_text(encoding='utf-8-sig'))
+    dialogues = json.loads((PROJECT / 'dialogues.madoka.json').read_text(encoding='utf-8-sig'))
+    scripts = json.loads((PROJECT / 'dialogues.madoka.ja.json').read_text(encoding='utf-8-sig'))
     previous = json.loads((PROJECT / 'voices/madoka/manifest.json').read_text(encoding='utf-8-sig'))
     old = {line['displayText']: line for line in previous['lines']}
     used = {line['id'] for line in previous['lines']}

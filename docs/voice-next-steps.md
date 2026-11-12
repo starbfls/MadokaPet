@@ -63,13 +63,15 @@ Set-Location 'D:\AI\MadokaVoice'
 
 ## 已安装的第 4 轮语音包
 
-`tools/build-madoka-e4-pack.py --generate --install` 复用本机 `127.0.0.1:9872` 推理界面，使用上述第 4 轮模型、`ourstream-support.wav` 和对应准确原文，以正常语速 1.0 生成全部 49 条现有円香台词。中文台词保留，新日文稿补全在 `voices/madoka/scripts-ja.json`。WAV 与外部映射已安装到 `D:\web\europe_imas\MadokaPet\voices\madoka`。波形检查包括时长、非静音、有限数值与文件哈希；这不替代用户对语气和自然度的试听。
+`tools/build-madoka-e4-pack.py --generate --install` 复用本机 `127.0.0.1:9872` 推理界面，使用上述第 4 轮模型、`ourstream-support.wav` 和对应准确原文，以正常语速 1.0 生成全部 49 条现有円香台词。中文台词在 `dialogues.madoka.json`，对应日文稿在 `dialogues.madoka.ja.json`。凛世对应文件为 `dialogues.rinze.json` 与 `dialogues.rinze.ja.json`；中日文按相同分类和数组顺序逐条对应。WAV 与外部映射已安装到 `D:\web\europe_imas\MadokaPet\voices\madoka`。波形检查包括时长、非静音、有限数值与文件哈希；这不替代用户对语气和自然度的试听。
 
 本机 Whisper small 对 49 条成品做辅助转写。检查发现日语前端把汉字 `五分` 读作 `ごぶ`；配音稿改写为 `5分` 后读作 `ごふん`，仅重生成相应待机台词并保留旧音频在成品目录的 `revisions/` 下，中文字幕不变。辅助识别记录为成品目录下的 `asr-check.json`。`tools/check-installed-voicepack.ps1` 以零音量使用桌宠同类 WPF MediaPlayer 解码已安装语音，结果写入项目 `qa/voice-e4-native.json`；它不改变桌宠设置或启动模型。
 
 成品备份、生成设置、验证结果、安装前清单和两份训练模型快照位于 `D:\AI\MadokaVoice\output\madoka1-e4-20261103`；`Madoka-VoicePack-e4.zip` 内含 `voices/madoka/`，不包含大型模型。安装后重启桌宠，在右键菜单勾选“启用日语语音”，并可使用“试听角色语音”。播放已有 WAV 无需推理界面或模型常驻。
 
-madoka4 已有 21 段切片，晚间继续转写和人工校对即可。合并训练应另建实验名（如 `madoka1_4_v1`）和合并清单，从官方底模开始作一轮可比较的训练，保留当前实验和语音包。合并的是经确认的音频和标注，不是拼接权重文件。现有 madoka4_009 短片段仍需确认是否为完整可用语音，不自动加入。
+madoka4 的 21 段已于 2026-11-06 完成用户校对，其中 001、002、011、017、018 漏掉的轻声句首已从原音频向前扩展，另存 `segments\madoka1_madoka4_20261103\madoka4_revised_20261106`，旧切片保留。正式原文和修订试听链接见 `annotations\madoka4_确认原文.md`。002「硬硬て」及011「打け」的输入笔误已由用户确认分别修正为「強いて」「だけ」。019按用户要求将后半句写为假名「すべて」，其余确认原初稿。
+
+`tools/prepare-combined-madoka-dataset.py` 已将 madoka1 的 23 段与 madoka4 的修订 21 段整理为 `D:\AI\MadokaVoice\training\madoka1_4_v1\madoka1_4.list`，共 44 段、约 195.104 秒（包含停顿）。全部训练文本已通过本地日语读音转换，283仍只在训练读音中替换为用户确认的ツバサ。新实验名为 `madoka1_4_v1`，版本保持 `v2Pro`；1A中的音频目录应留空，因为清单已经包含来自两个目录的绝对路径。尚未提取新特征或启动合并训练。后续从官方底模开始作一轮可比较的训练，保留当前实验和已安装语音包。
 
 ## 我负责的后续工作
 

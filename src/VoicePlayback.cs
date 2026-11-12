@@ -66,6 +66,7 @@ namespace MadokaDesktop
     {
         MediaPlayer player;
         public bool IsActive { get { return player != null; } }
+        public double? CurrentVolume { get { return player == null ? (double?)null : player.Volume; } }
         public void Stop()
         {
             var old = player; player = null;
@@ -121,6 +122,9 @@ namespace MadokaDesktop
             var restored = PetState.Load(statePath);
             require(restored.VoiceEnabled && restored.VoiceVolume == .25, "voice settings persist");
             require(PetState.Parse(Json.Read("{\"voiceVolume\":5}")).VoiceVolume == 1, "volume clamped");
+            require(restored.VoiceRestoreVolume == .25, "existing nonzero volume becomes unmute level");
+            var muted = PetState.Parse(Json.Read("{\"voiceVolume\":0,\"voiceRestoreVolume\":0.37}"), statePath); muted.Save();
+            require(PetState.Load(statePath).VoiceRestoreVolume == .37, "unmute level survives restart while muted");
         }
         public static string SilentWave(string directory)
         {

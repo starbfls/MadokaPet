@@ -7,7 +7,7 @@
       "costume": "和风服装",
       "image": "madoka.png",
       "idleAnimation": "madoka-idle.json",
-      "dialogues": "dialogues.json",
+      "dialogues": "dialogues.madoka.json",
       "theme": {
         "ink": "#392D38",
         "muted": "#89747E",

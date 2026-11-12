@@ -331,7 +331,7 @@ namespace MadokaDesktop
         readonly Dictionary<string, object> data;
         readonly Random random = new Random();
         string last = "";
-        public DialogueBook(string resource = "dialogues.json")
+        public DialogueBook(string resource = "dialogues.madoka.json")
         {
             using (var reader = new StreamReader(Assembly.GetExecutingAssembly().GetManifestResourceStream(resource), Encoding.UTF8))
                 data = Json.Map(Json.Read(reader.ReadToEnd()));
@@ -359,6 +359,7 @@ namespace MadokaDesktop
         public bool Animate = true;
         public bool VoiceEnabled;
         public double VoiceVolume = .5;
+        public double VoiceRestoreVolume = .5;
         readonly string statePath;
         public PetState(string path = null) { statePath = path ?? Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "state.json"); }
         public static PetState Parse(object data, string path = null)
@@ -373,6 +374,8 @@ namespace MadokaDesktop
             state.Animate = !object.Equals(Json.Get(data, "animate"), false);
             state.VoiceEnabled = object.Equals(Json.Get(data, "voiceEnabled"), true);
             state.VoiceVolume = Math.Max(0, Math.Min(1, Json.Number(Json.Get(data, "voiceVolume")) ?? .5));
+            state.VoiceRestoreVolume = state.VoiceVolume > 0 ? state.VoiceVolume :
+                Math.Max(.01, Math.Min(1, Json.Number(Json.Get(data, "voiceRestoreVolume")) ?? .5));
             return state;
         }
         public static PetState Load(string path = null)
@@ -387,7 +390,7 @@ namespace MadokaDesktop
         }
         public void Save()
         {
-            try { File.WriteAllText(statePath, Json.Codec.Serialize(new { characterId = CharacterId, left = Left, top = Top, scale = Scale, paused = Paused, topmost = Topmost, animate = Animate, voiceEnabled = VoiceEnabled, voiceVolume = VoiceVolume }), new UTF8Encoding(false)); } catch { }
+            try { File.WriteAllText(statePath, Json.Codec.Serialize(new { characterId = CharacterId, left = Left, top = Top, scale = Scale, paused = Paused, topmost = Topmost, animate = Animate, voiceEnabled = VoiceEnabled, voiceVolume = VoiceVolume, voiceRestoreVolume = VoiceRestoreVolume }), new UTF8Encoding(false)); } catch { }
         }
     }
 
@@ -401,6 +404,7 @@ namespace MadokaDesktop
         readonly DispatcherTimer hideTimer = new DispatcherTimer();
         readonly DispatcherTimer refreshTimer = new DispatcherTimer();
         readonly DispatcherTimer idleTimer = new DispatcherTimer();
+        readonly DispatcherTimer voiceSettingsTimer = new DispatcherTimer();
         readonly Stopwatch idleClock = new Stopwatch();
         readonly ScaleTransform idleBreath = new ScaleTransform(1, 1);
         IdleTimeline idleTimeline;
@@ -421,6 +425,11 @@ namespace MadokaDesktop
         TextBlock panelStatus;
         TextBlock panelLine;
         Button refreshButton;
+        Slider voiceVolumeSlider;
+        TextBlock voiceVolumeLabel;
+        Button voiceMuteButton;
+        bool syncingVoiceVolume;
+        readonly bool localVolumeCheck;
         readonly Dictionary<string, Button> characterButtons = new Dictionary<string, Button>();
         bool trayReady;
         UsageSnapshot snapshot;
@@ -439,9 +448,10 @@ namespace MadokaDesktop
         {
             return new TextBlock { Text = text, FontSize = size, Foreground = color, TextWrapping = TextWrapping.Wrap, LineHeight = size * 1.5 };
         }
-        public PetWindow(bool forPreview = false, string smokeDirectory = null)
+        public PetWindow(bool forPreview = false, string smokeDirectory = null, bool volumeSmokeOnly = false)
         {
             preview = forPreview;
+            localVolumeCheck = volumeSmokeOnly;
             state = PetState.Load(forPreview ? Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "qa", "preview-state.json") :
                 (smokeDirectory == null ? null : Path.Combine(smokeDirectory, "smoke-state.json")));
             character = CharacterCatalog.Get(state.CharacterId);
@@ -490,6 +500,7 @@ namespace MadokaDesktop
             ContextMenu = BuildMenu();
             Loaded += delegate {
                 if (preview) return;
+                if (volumeSmokeOnly) { SetScale(1); RestorePosition(); OpenPanel(false); RunVolumeSmoke(smokeDirectory); return; }
                 SetScale(state.Scale); RestorePosition(); SetupTray(); StartBreathing();
                 talkTimer.Interval = TimeSpan.FromSeconds(dialogues.NextDelay());
                 talkTimer.Start(); refreshTimer.Start(); Say("startup");
@@ -507,9 +518,11 @@ namespace MadokaDesktop
             refreshTimer.Tick += delegate { RefreshUsage(false); };
             idleTimer.Interval = TimeSpan.FromMilliseconds(1000.0 / 30);
             idleTimer.Tick += delegate { if (idleTimeline != null) ApplyIdlePose(idleTimeline.Sample(idleClock.Elapsed.TotalSeconds)); };
+            voiceSettingsTimer.Interval = TimeSpan.FromMilliseconds(350);
+            voiceSettingsTimer.Tick += delegate { voiceSettingsTimer.Stop(); SaveState(); };
             if (!preview) SystemParameters.StaticPropertyChanged += MotionSettingsChanged;
             Closed += delegate {
-                closed = true; SaveState(); talkTimer.Stop(); hideTimer.Stop(); refreshTimer.Stop(); idleTimer.Stop(); idleClock.Stop(); client.Stop(); voice.Dispose();
+                closed = true; SaveState(); talkTimer.Stop(); hideTimer.Stop(); refreshTimer.Stop(); idleTimer.Stop(); voiceSettingsTimer.Stop(); idleClock.Stop(); client.Stop(); voice.Dispose();
                 hairRenderer = null; hairRenderers.Clear();
                 SystemParameters.StaticPropertyChanged -= MotionSettingsChanged;
                 if (panel != null) panel.Close(); tray.Visible = false; tray.Dispose();
@@ -597,8 +610,46 @@ namespace MadokaDesktop
             if (panelLine == null) return;
             panelLine.Text = dialogues.Next(category); PlayVoice(panelLine.Text, false);
         }
-        void SetVoiceEnabled(bool enabled) { state.VoiceEnabled = enabled; if (!enabled) voice.Stop(); SaveState(); }
-        void SetVoiceVolume(double value) { state.VoiceVolume = value; voice.SetVolume(value); SaveState(); }
+        void SetVoiceEnabled(bool enabled) { state.VoiceEnabled = enabled; if (!enabled) voice.Stop(); UpdateVoiceVolumeControls(); SaveState(); }
+        void SetVoiceVolume(double value)
+        {
+            state.VoiceVolume = Math.Round(Math.Max(0, Math.Min(1, value)), 2);
+            if (state.VoiceVolume > 0) state.VoiceRestoreVolume = state.VoiceVolume;
+            voice.SetVolume(state.VoiceVolume);
+            UpdateVoiceVolumeControls();
+            // Apply every change immediately; save only after dragging settles.
+            if (!preview) { voiceSettingsTimer.Stop(); voiceSettingsTimer.Start(); }
+        }
+        void ToggleVoiceMute()
+        {
+            if (!state.VoiceEnabled)
+            {
+                SetVoiceEnabled(true);
+                if (state.VoiceVolume == 0) SetVoiceVolume(state.VoiceRestoreVolume);
+                return;
+            }
+            SetVoiceVolume(state.VoiceVolume > 0 ? 0 : state.VoiceRestoreVolume);
+        }
+        void UpdateVoiceVolumeControls()
+        {
+            if (voiceVolumeSlider == null) return;
+            syncingVoiceVolume = true;
+            try
+            {
+                voiceVolumeSlider.Value = state.VoiceVolume * 100;
+                voiceVolumeLabel.Text = state.VoiceEnabled ? (state.VoiceVolume * 100).ToString("0") + "%" : "已关闭";
+                voiceMuteButton.Content = state.VoiceEnabled && state.VoiceVolume > 0 ? "\uE767" : "\uE74F";
+                var action = !state.VoiceEnabled ? "开启语音" : state.VoiceVolume > 0 ? "静音" : "取消静音";
+                voiceMuteButton.ToolTip = action + " · 仅影响桌宠语音";
+                System.Windows.Automation.AutomationProperties.SetName(voiceMuteButton, action);
+            }
+            finally { syncingVoiceVolume = false; }
+        }
+        void OpenVoiceVolume()
+        {
+            OpenPanel(false);
+            voiceVolumeSlider.BringIntoView(); voiceVolumeSlider.Focus();
+        }
         void PreviewVoice()
         {
             voicePack = new VoicePack(AppDomain.CurrentDomain.BaseDirectory, character.Id);
@@ -640,6 +691,8 @@ namespace MadokaDesktop
             var voiceOption = new MenuItem { Header = "启用日语语音", IsCheckable = true, IsChecked = state.VoiceEnabled };
             voiceOption.Click += delegate { SetVoiceEnabled(voiceOption.IsChecked); }; menu.Items.Add(voiceOption);
             var volume = new MenuItem { Header = "语音音量" };
+            var openVolume = new MenuItem { Header = "打开音量滑块…" };
+            openVolume.Click += delegate { OpenVoiceVolume(); }; volume.Items.Add(openVolume); volume.Items.Add(new Separator());
             foreach (var level in new[] { 0.0, .25, .5, .75, 1.0 })
             {
                 var selected = level; var item = new MenuItem { Header = (level * 100).ToString("0") + "%", IsCheckable = true };
@@ -684,6 +737,7 @@ namespace MadokaDesktop
             var voiceOption = new Forms.ToolStripMenuItem("启用日语语音") { CheckOnClick = true, Checked = state.VoiceEnabled };
             voiceOption.Click += delegate { SetVoiceEnabled(voiceOption.Checked); }; menu.Items.Add(voiceOption);
             menu.Items.Add("试听角色语音", null, delegate { PreviewVoice(); });
+            menu.Items.Add("语音音量…", null, delegate { OpenVoiceVolume(); });
             menu.Opening += delegate { pause.Checked = state.Paused; motion.Checked = !state.Animate; voiceOption.Checked = state.VoiceEnabled; };
             menu.Items.Add("退出", null, delegate { Close(); });
             var previous = tray.ContextMenuStrip; tray.ContextMenuStrip = menu;
@@ -733,13 +787,15 @@ namespace MadokaDesktop
         }
         void SaveState() { if (preview) return; state.Left = Left; state.Top = Top; state.Save(); }
         void TogglePanel() { if (panel != null && panel.IsVisible) panel.Hide(); else OpenPanel(); }
-        void OpenPanel()
+        void OpenPanel() { OpenPanel(true); }
+        void OpenPanel(bool speak)
         {
             if (panel == null) CreatePanel();
             bubble.Visibility = Visibility.Hidden;
-            SetPanelDialogue(fetchError == null ? "click" : "error");
+            if (speak) SetPanelDialogue(fetchError == null ? "click" : "error");
+            else panelLine.Text = dialogues.Next(fetchError == null ? "click" : "error");
             RenderUsage(); PositionPanel(); panel.Show(); panel.Activate();
-            if (!fetching && (snapshot == null || fetchError != null || DateTime.Now - snapshot.FetchedAt > TimeSpan.FromSeconds(15))) RefreshUsage(false);
+            if (!localVolumeCheck && !fetching && (snapshot == null || fetchError != null || DateTime.Now - snapshot.FetchedAt > TimeSpan.FromSeconds(15))) RefreshUsage(false);
         }
         Button MakeButton(string label, bool primary = false)
         {
@@ -804,7 +860,56 @@ namespace MadokaDesktop
             refreshButton = MakeButton("刷新额度", true); refreshButton.Click += delegate { RefreshUsage(true); }; buttons.Children.Add(refreshButton);
             var say = MakeButton("说点什么"); say.Click += delegate { SetPanelDialogue(AmbientCategory()); }; buttons.Children.Add(say);
             stack.Children.Add(buttons);
+            stack.Children.Add(BuildVoiceVolumeControl());
             var note = Text("台词为同人原创 · 本地随机播放", 10, Muted); note.Margin = new Thickness(0, 13, 0, 0); stack.Children.Add(note);
+        }
+        Border BuildVoiceVolumeControl()
+        {
+            var card = new Border { Background = Theme["card"], CornerRadius = new CornerRadius(10),
+                Padding = new Thickness(10, 8, 10, 8), Margin = new Thickness(0, 12, 0, 0) };
+            var content = new StackPanel(); card.Child = content;
+            var heading = new DockPanel();
+            voiceVolumeLabel = Text("", 11, Ink); voiceVolumeLabel.VerticalAlignment = VerticalAlignment.Center;
+            DockPanel.SetDock(voiceVolumeLabel, Dock.Right); heading.Children.Add(voiceVolumeLabel);
+            heading.Children.Add(Text("语音音量", 11, Muted)); content.Children.Add(heading);
+            var row = new DockPanel { Margin = new Thickness(0, 4, 0, 0) }; content.Children.Add(row);
+            voiceMuteButton = MakeButton(""); voiceMuteButton.Width = 30; voiceMuteButton.Height = 28;
+            voiceMuteButton.Padding = new Thickness(0); voiceMuteButton.FontSize = 15;
+            voiceMuteButton.FontFamily = new FontFamily("Segoe MDL2 Assets");
+            voiceMuteButton.Click += delegate { ToggleVoiceMute(); };
+            DockPanel.SetDock(voiceMuteButton, Dock.Left); row.Children.Add(voiceMuteButton);
+            var listen = MakeButton("试听"); listen.FontSize = 11; listen.Height = 28;
+            listen.Padding = new Thickness(8, 0, 8, 0); listen.Margin = new Thickness(8, 0, 0, 0);
+            listen.IsEnabled = voicePack.FirstAvailable != null;
+            listen.ToolTip = listen.IsEnabled ? "试听当前角色语音" : "当前角色还没有可用的语音文件";
+            listen.Click += delegate { PreviewVoice(); };
+            DockPanel.SetDock(listen, Dock.Right); row.Children.Add(listen);
+            voiceVolumeSlider = new Slider { Minimum = 0, Maximum = 100, TickFrequency = 1,
+                IsSnapToTickEnabled = true, IsMoveToPointEnabled = true, SmallChange = 1, LargeChange = 10,
+                VerticalAlignment = VerticalAlignment.Center, Height = 28, Foreground = Accent, Background = Theme["track"],
+                ToolTip = "只调节桌宠语音，不改变系统音量；方向键微调，滚轮每次调节 2%" };
+            System.Windows.Automation.AutomationProperties.SetName(voiceVolumeSlider, character.ShortName + "语音音量");
+            voiceVolumeSlider.Template = (ControlTemplate)XamlReader.Parse(@"
+<ControlTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml' TargetType='Slider'>
+  <Border x:Name='focus' CornerRadius='6' BorderThickness='1' BorderBrush='Transparent' Padding='1'>
+    <Track x:Name='PART_Track' Minimum='{TemplateBinding Minimum}' Maximum='{TemplateBinding Maximum}' Value='{Binding Value, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}'>
+      <Track.DecreaseRepeatButton><RepeatButton Command='{x:Static Slider.DecreaseLarge}' Focusable='False'><RepeatButton.Template><ControlTemplate TargetType='RepeatButton'><Border Height='4' CornerRadius='2' Background='{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Slider}}}'/></ControlTemplate></RepeatButton.Template></RepeatButton></Track.DecreaseRepeatButton>
+      <Track.IncreaseRepeatButton><RepeatButton Command='{x:Static Slider.IncreaseLarge}' Focusable='False'><RepeatButton.Template><ControlTemplate TargetType='RepeatButton'><Border Height='4' CornerRadius='2' Background='{Binding Background, RelativeSource={RelativeSource AncestorType={x:Type Slider}}}'/></ControlTemplate></RepeatButton.Template></RepeatButton></Track.IncreaseRepeatButton>
+      <Track.Thumb><Thumb Width='20'><Thumb.Template><ControlTemplate TargetType='Thumb'><Grid Background='Transparent'><Ellipse Width='13' Height='13' Stroke='White' StrokeThickness='2' Fill='{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Slider}}}'/></Grid></ControlTemplate></Thumb.Template></Thumb></Track.Thumb>
+    </Track>
+  </Border>
+  <ControlTemplate.Triggers><Trigger Property='IsKeyboardFocused' Value='True'><Setter TargetName='focus' Property='BorderBrush' Value='{Binding Foreground, RelativeSource={RelativeSource TemplatedParent}}'/></Trigger></ControlTemplate.Triggers>
+</ControlTemplate>");
+            voiceVolumeSlider.ValueChanged += delegate(object sender, RoutedPropertyChangedEventArgs<double> e) {
+                if (syncingVoiceVolume) return;
+                if (e.NewValue > 0 && !state.VoiceEnabled) SetVoiceEnabled(true);
+                SetVoiceVolume(e.NewValue / 100);
+            };
+            voiceVolumeSlider.PreviewMouseWheel += delegate(object sender, MouseWheelEventArgs e) {
+                voiceVolumeSlider.Value += e.Delta > 0 ? 2 : -2; e.Handled = true;
+            };
+            row.Children.Add(voiceVolumeSlider); UpdateVoiceVolumeControls();
+            return card;
         }
         void PositionPanel()
         {
@@ -984,6 +1089,56 @@ namespace MadokaDesktop
                 hairCacheBytes = hairRenderer == null ? 0 : hairRenderer.CacheBytes,
                 note = "Rendered using the same frames and pose evaluator as the desktop pet; fixed blink times for repeatable preview." }), Encoding.UTF8);
         }
+        async void RunVolumeSmoke(string directory)
+        {
+            Directory.CreateDirectory(directory);
+            try
+            {
+                SetVoiceEnabled(true);
+                voiceVolumeSlider.Value = 37;
+                bool sliderMapped = state.VoiceVolume == .37 && voiceVolumeLabel.Text == "37%";
+                voiceVolumeSlider.Focus();
+                voiceVolumeSlider.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(voiceVolumeSlider), Environment.TickCount, Key.Right) { RoutedEvent = Keyboard.KeyDownEvent });
+                bool keyboardWorks = state.VoiceVolume == .38;
+                voiceVolumeSlider.RaiseEvent(new MouseWheelEventArgs(Mouse.PrimaryDevice, Environment.TickCount, 120) { RoutedEvent = Mouse.PreviewMouseWheelEvent });
+                bool wheelWorks = state.VoiceVolume == .40;
+                var wavePath = VoiceTests.SilentWave(directory);
+                voice.Play(wavePath, state.VoiceVolume);
+                voiceVolumeSlider.Value = 12;
+                bool liveVolume = voice.IsActive && voice.CurrentVolume == .12;
+                voiceMuteButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                bool muted = state.VoiceVolume == 0 && voice.CurrentVolume == 0;
+                voiceMuteButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                bool restored = state.VoiceVolume == .12 && voice.CurrentVolume == .12;
+                voiceVolumeSlider.Value = 37;
+                await Task.Delay(500);
+                var saved = PetState.Load(Path.Combine(directory, "smoke-state.json"));
+                bool persisted = saved.VoiceVolume == .37 && saved.VoiceRestoreVolume == .37 && saved.VoiceEnabled;
+                var volumeMenu = ContextMenu.Items.OfType<MenuItem>().First(item => item.Header.ToString() == "语音音量");
+                volumeMenu.Items.OfType<MenuItem>().First(item => item.Header.ToString() == "75%").RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+                bool presetSync = voiceVolumeSlider.Value == 75 && voiceVolumeLabel.Text == "75%";
+                SetVoiceEnabled(false);
+                SwitchCharacter("rinze");
+                bool themeSync = voiceVolumeSlider.Value == 75 && voiceVolumeSlider.Foreground.ToString() == Accent.ToString();
+                SwitchCharacter("madoka");
+                voiceMuteButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                bool enableWorks = state.VoiceEnabled && state.VoiceVolume == .75;
+                voiceVolumeSlider.Value = 37;
+                panel.UpdateLayout();
+                SaveVisual((Visual)panel.Content, (int)Math.Ceiling(panel.Width), (int)Math.Ceiling(panel.ActualHeight), Path.Combine(directory, "volume-control-madoka.png"));
+                var report = new { ok = sliderMapped && keyboardWorks && wheelWorks && liveVolume && muted && restored && persisted && presetSync && themeSync && enableWorks,
+                    sliderPercentMapsToPlayer = sliderMapped, arrowKeyAdjustsOnePercent = keyboardWorks, wheelAdjustsTwoPercent = wheelWorks,
+                    activePlaybackVolumeUpdated = liveVolume, muteWorks = muted, unmuteRestoresPreviousLevel = restored,
+                    settingsPersist = persisted, menuPresetSyncsSlider = presetSync, characterThemePreservesVolume = themeSync,
+                    speakerButtonEnablesVoice = enableWorks, usedSilentWave = true, quotaQueried = false };
+                File.WriteAllText(Path.Combine(directory, "volume-control-smoke.json"), Json.Codec.Serialize(report), Encoding.UTF8);
+            }
+            catch (Exception ex)
+            {
+                File.WriteAllText(Path.Combine(directory, "volume-control-smoke.json"), Json.Codec.Serialize(new { ok = false, error = ex.ToString() }), Encoding.UTF8);
+            }
+            finally { Close(); }
+        }
         async void RunSmoke(string directory)
         {
             string smokeStep = "open";
@@ -1130,6 +1285,13 @@ namespace MadokaDesktop
                     catch (Exception ex) { File.WriteAllText(path, Json.Codec.Serialize(new { ok = false, message = ex.Message }), Encoding.UTF8); return 2; }
                 }
                 var application = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
+                if (args.Length > 0 && args[0] == "--volume-smoke")
+                {
+                    var directory = Path.GetFullPath(args.Length > 1 ? args[1] : "qa/volume-control");
+                    Directory.CreateDirectory(directory);
+                    application.Run(new PetWindow(false, directory, true));
+                    return object.Equals(Json.Get(Json.Read(File.ReadAllText(Path.Combine(directory, "volume-control-smoke.json"), Encoding.UTF8)), "ok"), true) ? 0 : 1;
+                }
                 if (args.Length > 0 && args[0] == "--preview")
                 {
                     new PetWindow(true).RenderPreview(args.Length > 1 ? args[1] : "qa"); return 0;
