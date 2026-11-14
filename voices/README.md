@@ -1,6 +1,8 @@
 # 日语语音包与中文字幕
 
-本机已安装円香的 49 条日语配音。円香中日文稿在根目录的 `dialogues.madoka.json`、`dialogues.madoka.ja.json`；凛世的 51 条中日文稿在 `dialogues.rinze.json`、`dialogues.rinze.ja.json`。各分类内按数组顺序逐条对应。语音默认关闭，缺少文件时继续显示中文。
+本机已安装円香的 53 条日语配音，包含新增的 4 条深夜语音。円香中日文稿在根目录的 `dialogues.madoka.json`、`dialogues.madoka.ja.json`；凛世的 55 条中日文稿在 `dialogues.rinze.json`、`dialogues.rinze.ja.json`。各分类内按数组顺序逐条对应。语音默认关闭，缺少文件时继续显示中文。
+
+新增 `night_005`–`night_008` 使用旧模型 `GPT_weights_v2Pro/xxx-e4.ckpt` 和 `SoVITS_weights_v2Pro/xxx_e4_s368.pth`，由 `tools/add-madoka-night-voices.py` 单独生成。原有49条音频保留，包括用户更新的 `startup_001.wav` 和 `click_002.wav`。`night_005` 的 `synthesisText` 明确将「行」读作「ぎょう」；`speechText` 保留正常日文写法。新增成品及验证记录位于 `D:\AI\MadokaVoice\output\madoka-night-additions-e4-20261113`。
 
 准备完成后把 WAV 或 MP3 放在 `voices/madoka/` 中，文件名与 `manifest.json` 的 `audio` 一致。程序按 `displayText` 与原台词精确匹配，字幕修改后应一起修改语音清单。`speechText` 是生成稿，不作为字幕显示。
 

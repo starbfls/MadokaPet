@@ -394,7 +394,7 @@ namespace MadokaDesktop
         }
     }
 
-    sealed class PetWindow : Window
+    sealed partial class PetWindow : Window
     {
         DialogueBook dialogues;
         PetCharacter character;
@@ -448,10 +448,11 @@ namespace MadokaDesktop
         {
             return new TextBlock { Text = text, FontSize = size, Foreground = color, TextWrapping = TextWrapping.Wrap, LineHeight = size * 1.5 };
         }
-        public PetWindow(bool forPreview = false, string smokeDirectory = null, bool volumeSmokeOnly = false)
+        public PetWindow(bool forPreview = false, string smokeDirectory = null, bool volumeSmokeOnly = false, bool chatSmokeOnly = false)
         {
             preview = forPreview;
-            localVolumeCheck = volumeSmokeOnly;
+            localVolumeCheck = volumeSmokeOnly || chatSmokeOnly;
+            chatRootOverride = chatSmokeOnly ? Path.GetFullPath(smokeDirectory) : null;
             state = PetState.Load(forPreview ? Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "qa", "preview-state.json") :
                 (smokeDirectory == null ? null : Path.Combine(smokeDirectory, "smoke-state.json")));
             character = CharacterCatalog.Get(state.CharacterId);
@@ -488,7 +489,7 @@ namespace MadokaDesktop
                 var now = PointToScreen(e.GetPosition(this));
                 if (Math.Abs(now.X - press.X) + Math.Abs(now.Y - press.Y) < 5) return;
                 figure.ReleaseMouseCapture(); dragged = true;
-                if (panel != null) panel.Hide();
+                HidePanel();
                 try { DragMove(); } catch { }
                 ClampToScreen(); SaveState(); Say("drag");
             };
@@ -500,6 +501,7 @@ namespace MadokaDesktop
             ContextMenu = BuildMenu();
             Loaded += delegate {
                 if (preview) return;
+                if (chatSmokeOnly) { SetScale(1); RestorePosition(); OpenPanel(false); RunChatSmoke(smokeDirectory); return; }
                 if (volumeSmokeOnly) { SetScale(1); RestorePosition(); OpenPanel(false); RunVolumeSmoke(smokeDirectory); return; }
                 SetScale(state.Scale); RestorePosition(); SetupTray(); StartBreathing();
                 talkTimer.Interval = TimeSpan.FromSeconds(dialogues.NextDelay());
@@ -522,7 +524,7 @@ namespace MadokaDesktop
             voiceSettingsTimer.Tick += delegate { voiceSettingsTimer.Stop(); SaveState(); };
             if (!preview) SystemParameters.StaticPropertyChanged += MotionSettingsChanged;
             Closed += delegate {
-                closed = true; SaveState(); talkTimer.Stop(); hideTimer.Stop(); refreshTimer.Stop(); idleTimer.Stop(); voiceSettingsTimer.Stop(); idleClock.Stop(); client.Stop(); voice.Dispose();
+                closed = true; DisposeChat(); SaveState(); talkTimer.Stop(); hideTimer.Stop(); refreshTimer.Stop(); idleTimer.Stop(); voiceSettingsTimer.Stop(); idleClock.Stop(); client.Stop(); voice.Dispose();
                 hairRenderer = null; hairRenderers.Clear();
                 SystemParameters.StaticPropertyChanged -= MotionSettingsChanged;
                 if (panel != null) panel.Close(); tray.Visible = false; tray.Dispose();
@@ -532,6 +534,7 @@ namespace MadokaDesktop
         {
             var next = CharacterCatalog.Get(id);
             if (next.Id == character.Id) return;
+            if (chatPanel != null) { chatPanel.Dispose(); chatPanel = null; }
             // Load every resource first so a failed load cannot leave a mixed character/theme.
             var nextImage = next.Image;
             var nextIdle = next.Idle;
@@ -590,7 +593,7 @@ namespace MadokaDesktop
         }
         void Say(string category)
         {
-            if (state.Paused) return;
+            if (state.Paused || ChatVisible) return;
             bubbleText.Text = dialogues.Next(category); bubble.Visibility = Visibility.Visible; bubble.Opacity = 0;
             bubble.BeginAnimation(OpacityProperty, new DoubleAnimation(1, TimeSpan.FromMilliseconds(200)));
             hideTimer.Stop(); hideTimer.Interval = TimeSpan.FromSeconds(9); hideTimer.Start();
@@ -607,7 +610,7 @@ namespace MadokaDesktop
         }
         void SetPanelDialogue(string category)
         {
-            if (panelLine == null) return;
+            if (panelLine == null || ChatVisible) return;
             panelLine.Text = dialogues.Next(category); PlayVoice(panelLine.Text, false);
         }
         void SetVoiceEnabled(bool enabled) { state.VoiceEnabled = enabled; if (!enabled) voice.Stop(); UpdateVoiceVolumeControls(); SaveState(); }
@@ -786,13 +789,13 @@ namespace MadokaDesktop
             Top = Math.Max(area.Top, Math.Min(area.Bottom - Height, Top));
         }
         void SaveState() { if (preview) return; state.Left = Left; state.Top = Top; state.Save(); }
-        void TogglePanel() { if (panel != null && panel.IsVisible) panel.Hide(); else OpenPanel(); }
+        void TogglePanel() { if (panel != null && panel.IsVisible) HidePanel(); else OpenPanel(); }
         void OpenPanel() { OpenPanel(true); }
         void OpenPanel(bool speak)
         {
             if (panel == null) CreatePanel();
             bubble.Visibility = Visibility.Hidden;
-            if (speak) SetPanelDialogue(fetchError == null ? "click" : "error");
+            if (speak && !chatMode) SetPanelDialogue(fetchError == null ? "click" : "error");
             else panelLine.Text = dialogues.Next(fetchError == null ? "click" : "error");
             RenderUsage(); PositionPanel(); panel.Show(); panel.Activate();
             if (!localVolumeCheck && !fetching && (snapshot == null || fetchError != null || DateTime.Now - snapshot.FetchedAt > TimeSpan.FromSeconds(15))) RefreshUsage(false);
@@ -813,12 +816,12 @@ namespace MadokaDesktop
         }
         void CreatePanel()
         {
-            panel = new Window { Title = character.ShortName + " · Codex 用量", Width = 354, SizeToContent = SizeToContent.Height,
+            panel = new Window { Title = character.ShortName + " · Codex 用量", Width = 354, Height = Math.Min(680, CurrentWorkArea().Height - 24), SizeToContent = SizeToContent.Manual,
                 MaxHeight = Math.Max(320, CurrentWorkArea().Height - 24), WindowStyle = WindowStyle.None,
                 AllowsTransparency = true, Background = Brushes.Transparent, ResizeMode = ResizeMode.NoResize,
                 ShowInTaskbar = false, Topmost = Topmost, FontFamily = FontFamily };
             if (!preview) panel.Owner = this;
-            panel.KeyDown += delegate(object sender, KeyEventArgs e) { if (e.Key == Key.Escape) panel.Hide(); };
+            panel.KeyDown += delegate(object sender, KeyEventArgs e) { if (e.Key == Key.Escape) { HidePanel(); e.Handled = true; } };
             panel.SizeChanged += delegate { if (panel.IsVisible) PositionPanel(); };
             BuildPanelContent();
         }
@@ -828,15 +831,16 @@ namespace MadokaDesktop
             var shell = new Border { Background = Theme["surface"], BorderBrush = Theme["border"], BorderThickness = new Thickness(1),
                 CornerRadius = new CornerRadius(20), Padding = new Thickness(21, 18, 21, 18) };
             panel.Content = shell;
-            var scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
-                MaxHeight = Math.Max(280, CurrentWorkArea().Height - 62) };
-            shell.Child = scroll;
-            var stack = new StackPanel(); scroll.Content = stack;
+            var layout = new Grid(); shell.Child = layout;
+            layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            layout.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+            layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            var stack = new StackPanel(); layout.Children.Add(stack);
             var header = new DockPanel();
             var close = MakeButton("×"); close.FontSize = 18; close.Padding = new Thickness(8, 0, 8, 0); close.Margin = new Thickness(0);
-            close.VerticalAlignment = VerticalAlignment.Top; DockPanel.SetDock(close, Dock.Right); close.Click += delegate { panel.Hide(); }; header.Children.Add(close);
+            close.VerticalAlignment = VerticalAlignment.Top; DockPanel.SetDock(close, Dock.Right); close.Click += delegate { HidePanel(); }; header.Children.Add(close);
             var heading = new StackPanel();
-            var eyebrow = Text("CODEX  /  WORK", 10, Accent); eyebrow.FontWeight = FontWeights.SemiBold; heading.Children.Add(eyebrow);
+            panelEyebrow = Text("CODEX  /  WORK", 10, Accent); panelEyebrow.FontWeight = FontWeights.SemiBold; heading.Children.Add(panelEyebrow);
             var title = Text(character.Name, 23, Ink); title.FontWeight = FontWeights.SemiBold; title.Margin = new Thickness(0, 3, 0, 0); heading.Children.Add(title);
             heading.Children.Add(Text(character.Costume, 10.5, Muted));
             header.Children.Add(heading); stack.Children.Add(header);
@@ -852,6 +856,10 @@ namespace MadokaDesktop
                 characterButtons.Add(profile.Id, option); pickerRow.Children.Add(option);
             }
             stack.Children.Add(pickerRow);
+            stack.Children.Add(BuildPanelTabs());
+            var views = new Grid(); Grid.SetRow(views, 1); layout.Children.Add(views);
+            usageView = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
+            views.Children.Add(usageView); stack = new StackPanel(); usageView.Content = stack;
             var speech = new Border { Background = Theme["speech"], CornerRadius = new CornerRadius(10), Padding = new Thickness(12, 10, 12, 10), Margin = new Thickness(0, 12, 0, 14) };
             panelLine = Text(dialogues.Next("click"), 12, Ink); speech.Child = panelLine; stack.Children.Add(speech);
             panelCards = new StackPanel(); stack.Children.Add(panelCards);
@@ -860,8 +868,11 @@ namespace MadokaDesktop
             refreshButton = MakeButton("刷新额度", true); refreshButton.Click += delegate { RefreshUsage(true); }; buttons.Children.Add(refreshButton);
             var say = MakeButton("说点什么"); say.Click += delegate { SetPanelDialogue(AmbientCategory()); }; buttons.Children.Add(say);
             stack.Children.Add(buttons);
-            stack.Children.Add(BuildVoiceVolumeControl());
-            var note = Text("台词为同人原创 · 本地随机播放", 10, Muted); note.Margin = new Thickness(0, 13, 0, 0); stack.Children.Add(note);
+            chatPanel = BuildChatPanel(); views.Children.Add(chatPanel);
+            var footer = new StackPanel(); Grid.SetRow(footer, 2); layout.Children.Add(footer);
+            footer.Children.Add(BuildVoiceVolumeControl());
+            var note = Text("非官方同人 · 日语语音 / 中文字幕", 10, Muted); note.Margin = new Thickness(0, 10, 0, 0); footer.Children.Add(note);
+            ApplyPanelMode();
         }
         Border BuildVoiceVolumeControl()
         {
@@ -916,8 +927,8 @@ namespace MadokaDesktop
             if (panel == null) return;
             var area = CurrentWorkArea();
             var height = panel.ActualHeight > 1 ? panel.ActualHeight : 500;
-            var left = Left - panel.Width + 12;
-            if (left < area.Left + 8) left = Left + Width - 12;
+            var left = Left - panel.Width - 8;
+            if (left < area.Left + 8) left = Left + Width + 8;
             panel.Left = Math.Max(area.Left + 8, Math.Min(area.Right - panel.Width - 8, left));
             panel.Top = Math.Max(area.Top + 8, Math.Min(area.Bottom - height - 8, Top + Height - height));
         }
@@ -999,7 +1010,7 @@ namespace MadokaDesktop
                 panelLine.Text = "预览示例 · 数字为演示数据"; RenderUsage();
                 panelStatus.Text = "布局预览 · 演示数据，非账号真实用量\n实际运行时从本机 Codex 读取。";
                 var root = (FrameworkElement)panel.Content; panel.Content = null;
-                root.Measure(new Size(354, 800)); var height = Math.Ceiling(root.DesiredSize.Height);
+                root.Measure(new Size(354, panel.Height)); var height = Math.Ceiling(panel.Height);
                 root.Arrange(new Rect(0, 0, 354, height)); root.UpdateLayout();
                 var panelPath = Path.Combine(directory, "usage-" + profile.Id + "-preview.png");
                 SaveVisual(root, 354, (int)height, panelPath);
@@ -1267,7 +1278,10 @@ namespace MadokaDesktop
         {
             try
             {
+                System.Net.ServicePointManager.SecurityProtocol |= System.Net.SecurityProtocolType.Tls12;
                 if (args.Length > 0 && args[0] == "--voice-smoke") return VoiceTests.Smoke(args.Length > 1 ? args[1] : "qa");
+                if (args.Length > 0 && args[0] == "--chat-test") return ChatChecks.Run(args[1]);
+                if (args.Length > 0 && args[0] == "--tts-check") return ChatChecks.RealTts(args[1]);
                 if (args.Length > 0 && args[0] == "--self-test")
                 {
                     SelfTest.Run(args.Length > 1 ? args[1] : "self-test.txt"); return 0;
@@ -1285,6 +1299,16 @@ namespace MadokaDesktop
                     catch (Exception ex) { File.WriteAllText(path, Json.Codec.Serialize(new { ok = false, message = ex.Message }), Encoding.UTF8); return 2; }
                 }
                 var application = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
+                if (args.Length > 0 && args[0] == "--chat-smoke")
+                {
+                    string directory = Path.GetFullPath(args[1]);
+                    application.Run(new PetWindow(false, directory, false, true));
+                    return object.Equals(Json.Get(Json.Read(File.ReadAllText(Path.Combine(directory, "chat-ui-smoke.json"), Encoding.UTF8)), "ok"), true) ? 0 : 1;
+                }
+                if (args.Length > 0 && args[0] == "--chat-preview")
+                {
+                    new PetWindow(true).RenderChatPreview(args.Length > 1 ? args[1] : "qa"); return 0;
+                }
                 if (args.Length > 0 && args[0] == "--volume-smoke")
                 {
                     var directory = Path.GetFullPath(args.Length > 1 ? args[1] : "qa/volume-control");

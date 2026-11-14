@@ -56,8 +56,9 @@ def make_manifest():
                         'audio': ident + '.wav', 'style': 'dry' if category == 'click' else 'calm'}
             line['category'] = category
             lines.append(line)
-    if len(lines) != 49 or len({line['displayText'] for line in lines}) != 49:
-        raise ValueError('Expected all 49 unique current Madoka captions')
+    expected = sum(len(captions) for category, captions in dialogues.items() if category != 'note')
+    if len(lines) != expected or len({line['displayText'] for line in lines}) != expected:
+        raise ValueError('Expected one voice entry for every unique current Madoka caption')
     return {'characterId': 'madoka', 'language': 'ja', 'packVersion': 'madoka1-e4-20261103',
             'note': '第4轮模型生成的非官方同人原创日语配音；中文为字幕。后续训练可替换此语音包。', 'lines': lines}
 
@@ -128,11 +129,11 @@ def main():
                 previous = json.loads(metadata.read_text(encoding='utf-8'))
                 if previous.get('speechTextSha256') == text_sha and previous.get('audioSha256') == sha(target):
                     validate_wav(target)
-                    print(f'{number}/49 existing: {line["id"]}', flush=True)
+                    print(f'{number}/{len(manifest["lines"])} existing: {line["id"]}', flush=True)
                     continue
                 raise RuntimeError('Existing audio does not match metadata: ' + line['id'])
             job = client.submit(ref_wav_path=handle_file(str(reference)), prompt_text=reference_text,
-                                prompt_language='日文', text=line['speechText'], text_language='日文',
+                                prompt_language='日文', text=line.get('synthesisText', line['speechText']), text_language='日文',
                                 how_to_cut='不切', top_k=15, top_p=1, temperature=1, ref_free=False,
                                 speed=1, if_freeze=False, inp_refs=None, sample_steps=8, if_sr=False,
                                 pause_second=.3, use_cuda_graph=False, use_flash_attention=False,
@@ -146,7 +147,7 @@ def main():
             metrics = validate_wav(target)
             save_json(metadata, {'id': line['id'], 'synthetic': True, 'speechTextSha256': text_sha,
                                 'audioSha256': metrics['sha256'], **metrics})
-            print(f'{number}/49 generated: {line["id"]} ({metrics["durationSeconds"]:.2f}s)', flush=True)
+            print(f'{number}/{len(manifest["lines"])} generated: {line["id"]} ({metrics["durationSeconds"]:.2f}s)', flush=True)
     if args.install:
         installed = PROJECT / 'voices/madoka'
         report = []
@@ -176,7 +177,7 @@ def main():
                 if file.is_file() and file.suffix in ('.wav', '.json'):
                     z.write(file, 'voices/madoka/' + file.name)
         archive.with_suffix('.zip.partial').replace(archive)
-        print(f'Installed all 49 lines. Voice pack ZIP: {archive}', flush=True)
+        print(f'Installed all {len(manifest["lines"])} lines. Voice pack ZIP: {archive}', flush=True)
     print(f'Pack directory: {pack}', flush=True)
 
 

@@ -6,8 +6,8 @@
   "lines": [
     {
       "id": "startup_001",
-      "displayText": "……我在。你继续。",
-      "speechText": "……いますよ。続けてください。",
+      "displayText": "……又要忙了？今天打算做到几点。",
+      "speechText": "……また仕事ですか。今日は何時までやるつもりですか。",
       "audio": "startup_001.wav",
       "style": "calm",
       "category": "startup"
@@ -330,6 +330,39 @@
       "speechText": "保存して。それから、寝てください。",
       "audio": "night_001.wav",
       "style": "soft",
+      "category": "night"
+    },
+    {
+      "id": "night_005",
+      "displayText": "同一行看了三遍。……现在还读得进去吗。",
+      "speechText": "同じ行、三回も読んでますよ。……まだ頭に入ってますか。",
+      "audio": "night_005.wav",
+      "style": "calm",
+      "category": "night",
+      "synthesisText": "同じぎょう、三回も読んでますよ。……まだ頭に入ってますか。"
+    },
+    {
+      "id": "night_006",
+      "displayText": "明早还要重读一遍的话，现在就别硬撑了。",
+      "speechText": "明日の朝、また読み直すことになるなら、今は無理しない方がいいでしょう。",
+      "audio": "night_006.wav",
+      "style": "calm",
+      "category": "night"
+    },
+    {
+      "id": "night_007",
+      "displayText": "眼睛都睁不开了，还说自己不困。",
+      "speechText": "目も開いてないのに、眠くないって言うんですか。",
+      "audio": "night_007.wav",
+      "style": "calm",
+      "category": "night"
+    },
+    {
+      "id": "night_008",
+      "displayText": "……今天就到这里吧。也没谁要你一个人做完。",
+      "speechText": "……今日は、ここまででいいでしょう。全部ひとりでやれなんて、誰も言ってませんよ。",
+      "audio": "night_008.wav",
+      "style": "calm",
       "category": "night"
     },
     {

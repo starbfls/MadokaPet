@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
+using System.Threading;
 using System.Windows;
 using System.Windows.Media;
 
@@ -65,12 +66,17 @@ namespace MadokaDesktop
     sealed class VoicePlayback : IDisposable
     {
         MediaPlayer player;
+        TaskCompletionSource<bool> completion;
         public bool IsActive { get { return player != null; } }
         public double? CurrentVolume { get { return player == null ? (double?)null : player.Volume; } }
-        public void Stop()
+        public void Stop() { Finish(false); }
+        void Finish(bool completed)
         {
+            var waiting = completion; completion = null;
             var old = player; player = null;
             if (old != null) { old.Stop(); old.Close(); }
+            // Completion may immediately start the next cached sentence. Clear the old player first.
+            if (waiting != null) waiting.TrySetResult(completed);
         }
         public bool Play(string path, double volume, Action<double> opened = null)
         {
@@ -84,7 +90,7 @@ namespace MadokaDesktop
                     if (!ReferenceEquals(player, next)) return;
                     if (opened != null && next.NaturalDuration.HasTimeSpan) opened(next.NaturalDuration.TimeSpan.TotalSeconds);
                 };
-                next.MediaEnded += delegate { if (ReferenceEquals(player, next)) Stop(); };
+                next.MediaEnded += delegate { if (ReferenceEquals(player, next)) Finish(true); };
                 next.MediaFailed += delegate { if (ReferenceEquals(player, next)) Stop(); };
                 next.Open(new Uri(Path.GetFullPath(path))); next.Play(); return true;
             }
@@ -95,6 +101,15 @@ namespace MadokaDesktop
             }
         }
         public void SetVolume(double volume) { if (player != null) player.Volume = Math.Max(0, Math.Min(1, volume)); }
+        public async Task<bool> PlayAsync(string path, double volume, CancellationToken cancel)
+        {
+            cancel.ThrowIfCancellationRequested();
+            if (!Play(path, volume)) return false;
+            var waiting = new TaskCompletionSource<bool>(); completion = waiting;
+            var dispatcher = player.Dispatcher;
+            using (cancel.Register(() => dispatcher.BeginInvoke(new Action(() => { if (ReferenceEquals(completion, waiting)) Stop(); }))))
+                return await waiting.Task;
+        }
         public void Dispose() { Stop(); }
     }
 
@@ -156,9 +171,18 @@ namespace MadokaDesktop
                         bool ended = opened && !playback.IsActive;
                         playback.Play(wavePath, 0); playback.Stop(); bool stopped = !playback.IsActive;
                         bool missing = !playback.Play(Path.Combine(directory, "not-present.wav"), 0);
-                        ok = started && opened && ended && stopped && missing;
+                        bool firstQueued = await playback.PlayAsync(wavePath, 0, CancellationToken.None);
+                        bool secondQueued = await playback.PlayAsync(wavePath, 0, CancellationToken.None);
+                        bool sequential = firstQueued && secondQueued && !playback.IsActive;
+                        using (var cancel = new CancellationTokenSource())
+                        {
+                            var pending = playback.PlayAsync(wavePath, 0, cancel.Token); cancel.Cancel();
+                            stopped = stopped && !await pending && !playback.IsActive;
+                        }
+                        ok = started && opened && ended && stopped && missing && sequential;
                         File.WriteAllText(Path.Combine(directory, "voice-playback-smoke.json"), Json.Codec.Serialize(new { ok = ok,
-                            silentWaveDecoded = opened, playbackEnded = ended, stopWorks = stopped, missingFileHandled = missing }));
+                            silentWaveDecoded = opened, playbackEnded = ended, stopWorks = stopped, missingFileHandled = missing,
+                            consecutiveCachedSentencesComplete = sequential }));
                     }
                 }
                 catch (Exception ex) { File.WriteAllText(Path.Combine(directory, "voice-playback-smoke.json"), Json.Codec.Serialize(new { ok = false, error = ex.Message })); }

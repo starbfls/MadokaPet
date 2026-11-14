@@ -1,6 +1,9 @@
 # Local pet preferences and verification output (may contain live quota data).
 /state.json
 /qa/
+/cache/
+/data/chat-history/
+/logs/
 *.log
 
 # Compiled binaries and release archives; keep source assets in Git.
