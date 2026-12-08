@@ -1,0 +1,28 @@
+{
+  "frames": ["rinze.png", "rinze-blink-half.png", "rinze-blink-closed.png"],
+  "eyeRegions": [
+    {"x": 314, "y": 390, "width": 153, "height": 112},
+    {"x": 530, "y": 370, "width": 164, "height": 122}
+  ],
+  "blinkMinimumSeconds": 5.0,
+  "blinkMaximumSeconds": 9.0,
+  "closingSeconds": 0.06,
+  "closedSeconds": 0.08,
+  "openingSeconds": 0.06,
+  "breathPeriodSeconds": 5.6,
+  "breathScaleY": 0.0023,
+  "breathScaleX": 0.00045,
+  "hair": {
+    "periodSeconds": 5.6,
+    "amplitudeSourcePixels": 10,
+    "phaseCount": 32,
+    "regions": [
+      {"x": 266, "y": 550, "width": 166, "height": 138},
+      {"x": 635, "y": 545, "width": 178, "height": 140}
+    ],
+    "protectedRegions": [
+      {"x": 330, "y": 345, "width": 355, "height": 250},
+      {"x": 350, "y": 640, "width": 335, "height": 145}
+    ]
+  }
+}

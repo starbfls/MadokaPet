@@ -12,8 +12,11 @@
 | `docs/usage.md`、`docs/chat-setup.md`、`docs/appearance.md`、`docs/architecture.md` | 从 README 拆出的操作、配置、外观与开发说明。 |
 | `src/MadokaPet.cs`、`src/HairSway.cs`、`src/IdleAnimation.cs`、`src/VoicePlayback.cs` | 待机动画和语音播放实现，需要一起提交。 |
 | `assets/madoka-blink-half.png`、`assets/madoka-blink-closed.png`、`assets/madoka-idle.json` | 编译时嵌入的运行资源；缺少它们会影响重建。 |
+| `assets/rinze.png`、`assets/rinze-blink-half.png`、`assets/rinze-blink-closed.png`、`assets/rinze-idle.json` | 凛世当前默认开衫立绘、独立眨眼和局部晃动参数。 |
+| `src/RinzeIdleChecks.cs`、`artwork/rinze-idle/`、`previews/rinze-idle.gif`、`previews/rinze-idle-contact.png` | 凛世动画检查、图像生成来源与文档预览。 |
+| `artwork/rinze-snow-magic/` | 旧版素材归档，不是运行中的服装切换资源。 |
 | `artwork/madoka-idle/` | 眨眼原始生成图与提示词，约 3.09 MiB；`tools/AssembleBlink.cs` 从这里重建最终素材。 |
-| `previews/` 现有三个文件 | README 使用的动画 GIF 和两张动作对照图，合计约 4.52 MiB。它们是文档素材，可提交；测试原始帧仍留在 `qa/`。 |
+| `previews/` | README 使用的动画 GIF 与动作对照图，属于文档素材；测试原始帧仍留在 `qa/`。 |
 | `voices/README.md`、`voices/madoka/manifest.json`、`dialogues.madoka.json`、`dialogues.madoka.ja.json`、`dialogues.rinze.json`、`dialogues.rinze.ja.json` | 语音安装说明、字幕映射与两位角色逐条对应的中日文台词；不包含音频或模型。 |
 | `voices/madoka/direction.json` | 配音方向和试听反馈，可随语音开发资料保留。 |
 | `tools/AssembleBlink.cs`、`tools/build-idle-assets.ps1`、`tools/encode-idle-preview.py` | README 提到的素材重建和预览工具。 |

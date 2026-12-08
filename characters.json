@@ -27,8 +27,9 @@
       "id": "rinze",
       "name": "杜野凛世",
       "shortName": "凛世",
-      "costume": "Snow Magic 冬装",
+      "costume": "浅蓝开衫 · 企鹅挎包",
       "image": "rinze.png",
+      "idleAnimation": "rinze-idle.json",
       "dialogues": "dialogues.rinze.json",
       "theme": {
         "ink": "#293D55",

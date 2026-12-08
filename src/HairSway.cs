@@ -14,6 +14,7 @@ namespace MadokaDesktop
         public double Period, Amplitude;
         public int PhaseCount;
         public Int32Rect[] Regions;
+        public Int32Rect[] ProtectedRegions;
         public static HairSwaySettings Parse(object data)
         {
             if (data == null) return null;
@@ -21,9 +22,8 @@ namespace MadokaDesktop
                 Period = Json.Number(Json.Get(data, "periodSeconds")) ?? 0,
                 Amplitude = Json.Number(Json.Get(data, "amplitudeSourcePixels")) ?? 0,
                 PhaseCount = (int)(Json.Number(Json.Get(data, "phaseCount")) ?? 0),
-                Regions = ((IEnumerable)Json.Get(data, "regions")).Cast<object>().Select(r => new Int32Rect(
-                    (int)(Json.Number(Json.Get(r, "x")) ?? 0), (int)(Json.Number(Json.Get(r, "y")) ?? 0),
-                    (int)(Json.Number(Json.Get(r, "width")) ?? 0), (int)(Json.Number(Json.Get(r, "height")) ?? 0))).ToArray() };
+                Regions = IdleAnimation.Rectangles(Json.Get(data, "regions")),
+                ProtectedRegions = IdleAnimation.Rectangles(Json.Get(data, "protectedRegions")) };
             if (settings.Period < 4 || settings.Period > 12 || settings.Amplitude <= 0 || settings.Amplitude > 24 ||
                 settings.PhaseCount < 16 || settings.PhaseCount > 64 || settings.Regions.Length != 2 ||
                 settings.Regions.Any(r => r.Width <= 0 || r.Height <= 0)) throw new InvalidDataException("Invalid quiet hair motion settings.");
@@ -104,6 +104,15 @@ namespace MadokaDesktop
                     double end = Smooth((region.Y + region.Height - 1 - globalY) / (region.Height * .25));
                     double left = Smooth((globalX - region.X) / 32.0), right = Smooth((region.X + region.Width - 1 - globalX) / 36.0);
                     double weight = root * end * left * right;
+                    foreach (var protectedRegion in settings.ProtectedRegions)
+                    {
+                        const double feather = 12;
+                        double protection = Smooth((globalX - protectedRegion.X + feather) / feather) *
+                            Smooth((protectedRegion.X + protectedRegion.Width + feather - globalX) / feather) *
+                            Smooth((globalY - protectedRegion.Y + feather) / feather) *
+                            Smooth((protectedRegion.Y + protectedRegion.Height + feather - globalY) / feather);
+                        weight *= 1 - protection;
+                    }
                     if (skirt)
                     {
                         // Pin the upper fabric, hand, exposed legs and boots. The outer folds can drift.

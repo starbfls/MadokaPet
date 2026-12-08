@@ -13,6 +13,7 @@ namespace MadokaDesktop
     sealed class IdleAnimation
     {
         public readonly BitmapSource[] Frames;
+        public readonly Int32Rect[] EyeRegions;
         public readonly HairSwaySettings Hair;
         public readonly SkirtSwaySettings Skirt;
         public readonly double MinimumGap, MaximumGap, Closing, Closed, Opening, BreathPeriod, ScaleY, ScaleX;
@@ -23,6 +24,8 @@ namespace MadokaDesktop
             if (resources.Length != 3 || resources[0] != character.ImageResource) throw new InvalidDataException("Idle animation requires open/half/closed frames.");
             Frames = new BitmapSource[3]; Frames[0] = character.Image;
             for (int i = 1; i < Frames.Length; i++) Frames[i] = character.RegisteredFrame(resources[i]);
+            EyeRegions = Rectangles(Json.Get(data, "eyeRegions"));
+            if (EyeRegions.Length != 2) throw new InvalidDataException("Two registered eye regions are required.");
             MinimumGap = Value(data, "blinkMinimumSeconds"); MaximumGap = Value(data, "blinkMaximumSeconds");
             Closing = Value(data, "closingSeconds"); Closed = Value(data, "closedSeconds"); Opening = Value(data, "openingSeconds");
             BreathPeriod = Value(data, "breathPeriodSeconds"); ScaleY = Value(data, "breathScaleY"); ScaleX = Value(data, "breathScaleX");
@@ -38,6 +41,13 @@ namespace MadokaDesktop
             var value = Json.Number(Json.Get(data, key));
             if (!value.HasValue) throw new InvalidDataException("Missing idle setting: " + key);
             return value.Value;
+        }
+        public static Int32Rect[] Rectangles(object data)
+        {
+            if (data == null) return new Int32Rect[0];
+            return ((IEnumerable)data).Cast<object>().Select(r => new Int32Rect(
+                (int)(Json.Number(Json.Get(r, "x")) ?? 0), (int)(Json.Number(Json.Get(r, "y")) ?? 0),
+                (int)(Json.Number(Json.Get(r, "width")) ?? 0), (int)(Json.Number(Json.Get(r, "height")) ?? 0))).ToArray();
         }
         public static IdleAnimation Load(string resource, PetCharacter character)
         {
@@ -96,12 +106,16 @@ namespace MadokaDesktop
         }
         public static void Run(Action<bool, string> require)
         {
-            var profile = CharacterCatalog.Get("madoka"); var animation = profile.Idle;
-            require(animation != null && animation.Frames.Length == 3, "registered Madoka blink frames");
-            require(CharacterCatalog.Get("rinze").Idle == null, "Rinze does not receive Madoka animation");
+            RunCharacter(require, "madoka"); RunCharacter(require, "rinze");
+            require(!ReferenceEquals(CharacterCatalog.Get("madoka").Idle, CharacterCatalog.Get("rinze").Idle), "each character owns its animation");
+        }
+        static void RunCharacter(Action<bool, string> require, string id)
+        {
+            var profile = CharacterCatalog.Get(id); var animation = profile.Idle;
+            require(animation != null && animation.Frames.Length == 3, "registered " + id + " blink frames");
             require(ReferenceEquals(animation, profile.Idle) && ReferenceEquals(animation.Frames[0], profile.Image), "animation cached and base is unchanged");
             var original = Pixels(profile.Image); var crop = profile.SourceCrop;
-            var regions = new[] { new Int32Rect(309, 471, 166, 90), new Int32Rect(546, 431, 159, 109) };
+            var regions = animation.EyeRegions;
             foreach (var frame in animation.Frames.Skip(1))
             {
                 require(frame.PixelWidth == profile.Image.PixelWidth && frame.PixelHeight == profile.Image.PixelHeight, "shared registration and canvas");
@@ -128,11 +142,11 @@ namespace MadokaDesktop
             var disabled = animation.PoseAt(animation.BreathPeriod / 2, animation.BreathPeriod / 2, false);
             require(disabled.Frame == 0 && disabled.ScaleY == 1 && disabled.ScaleX == 1, "disabled motion is exactly static");
             var timeline = new IdleTimeline(animation, new Random(17));
-            require(timeline.NextBlinkAt >= 4.5 && timeline.NextBlinkAt <= 8.5, "quiet initial gap");
+            require(timeline.NextBlinkAt >= animation.MinimumGap && timeline.NextBlinkAt <= animation.MaximumGap, "quiet initial gap");
             var begin = timeline.NextBlinkAt;
             require(timeline.Sample(begin + .01).Frame == 1 && timeline.Sample(begin + animation.Closing + .02).Frame == 2, "playback visits actual transition frames");
             var after = begin + animation.BlinkDuration + .01;
-            require(timeline.Sample(after).Frame == 0 && timeline.NextBlinkAt - after >= 4.5 && timeline.NextBlinkAt - after <= 8.5, "blink returns to rest and gap varies within range");
+            require(timeline.Sample(after).Frame == 0 && timeline.NextBlinkAt - after >= animation.MinimumGap && timeline.NextBlinkAt - after <= animation.MaximumGap, "blink returns to rest and gap varies within range");
             require(timeline.Sample(1000).Frame == 0 && timeline.NextBlinkAt > 1000, "UI stalls do not cause rapid catchup blinking");
             var beforeLoop = animation.PoseAt(animation.BreathPeriod, 100, true);
             require(Math.Abs(beforeLoop.ScaleY - 1) < .00001, "breathing loop joins at rest");

@@ -28,6 +28,7 @@ flowchart LR
 | `src/ChatChecks.cs` | 使用隔离配置的聊天协议及本地 TTS 检查。 |
 | `src/VoicePlayback.cs` | 既有语音包映射与共用 MediaPlayer，音量及可等待 / 取消的播放。 |
 | `src/IdleAnimation.cs`、`src/HairSway.cs` | 眨眼、呼吸、发梢与裙摆动作。 |
+| `src/RinzeIdleChecks.cs` | 凛世局部动作保护、实际窗口眨眼、暂停和角色切换检查。 |
 | `characters.json` | 两个角色的图片、台词、动作资源、显示名称及主题色。 |
 | `madoka.md`、`rinze.md` | 实时聊天人设，外部文件优先，内嵌版本兜底。 |
 | `dialogues.*.json` | 预设随机台词及对应日文稿，与 AI 聊天记录分开。 |
@@ -75,9 +76,13 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\build.ps1 -OutputName 
 .\MadokaPet.exe --preview .\qa
 .\MadokaPet.exe --chat-preview .\qa
 .\MadokaPet.exe --idle-preview .\qa
+.\MadokaPet.exe --idle-preview .\qa\rinze-idle rinze
+.\MadokaPet.exe --rinze-idle-smoke .\qa\rinze-idle-window
 ```
 
 `--self-test` 检查资源、设置兼容、额度解析、语音映射及动画。`--preview` 渲染两套人物与用量面板，额度标注为演示数据；`--chat-preview` 渲染聊天示例，不调用 AI。`--idle-preview` 固定眨眼时间，渲染 9.6 秒的动画及对照图。开发时可用 `python tools/encode-idle-preview.py qa` 编码 GIF，这一步需要 Pillow。
+
+凛世预览使用第三个参数 `rinze`，编码命令为 `python tools/encode-idle-preview.py qa\rinze-idle rinze`。`--rinze-idle-smoke` 在隔离设置的实际窗口中检查眨眼、辫子晃动、暂停和两位角色动画切换，不查询额度、不调用 AI 或语音生成。
 
 `--volume-smoke qa\volume-check` 检查真实窗口中的音量控制、静音及恢复；`--voice-smoke qa\voice-check` 检查静音测试 WAV 的实际解码和结束回调。自动化执行 GUI 程序时，使用 `Start-Process -Wait -WindowStyle Hidden` 等待结束。
 
@@ -95,6 +100,7 @@ D:\AI\MadokaVoice\environment\Scripts\python.exe tools\test-chat-local.py
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools\build-idle-assets.ps1
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools\build-idle-assets.ps1 -Character rinze
 ```
 
-此步骤使用 `artwork/madoka-idle/` 中已生成的眼睛像素重新组装素材并验证对齐，不调用图像生成。替换基础立绘后需要重新制作与对齐眨眼帧。动画参数、素材位置和动作边界见 [外观与动画](appearance.md)。
+此步骤使用对应 `artwork/*-idle/` 中已生成的眼睛像素，按 `assets/*-idle.json` 中的 `eyeRegions` 重新组装素材并验证对齐，不调用图像生成。替换基础立绘后需要重新制作与对齐眨眼帧。动画参数、素材位置和动作边界见 [外观与动画](appearance.md)。

@@ -10,7 +10,7 @@ $compileArgs = @('/nologo', '/target:winexe', '/platform:anycpu', '/optimize+', 
 foreach ($reference in $references) { $compileArgs += '/reference:' + (Join-Path $framework $reference) }
 $compileArgs += '/resource:' + (Join-Path $taskRoot 'assets\madoka.png') + ',madoka.png'
 $compileArgs += '/resource:' + (Join-Path $taskRoot 'assets\rinze.png') + ',rinze.png'
-foreach ($assetName in @('madoka-blink-half.png','madoka-blink-closed.png','madoka-idle.json')) {
+foreach ($assetName in @('madoka-blink-half.png','madoka-blink-closed.png','madoka-idle.json','rinze-blink-half.png','rinze-blink-closed.png','rinze-idle.json')) {
     $compileArgs += '/resource:' + (Join-Path $taskRoot ('assets\' + $assetName)) + ',' + $assetName
 }
 $compileArgs += '/resource:' + (Join-Path $taskRoot 'dialogues.madoka.json') + ',dialogues.madoka.json'

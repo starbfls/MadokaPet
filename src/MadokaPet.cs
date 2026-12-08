@@ -448,10 +448,10 @@ namespace MadokaDesktop
         {
             return new TextBlock { Text = text, FontSize = size, Foreground = color, TextWrapping = TextWrapping.Wrap, LineHeight = size * 1.5 };
         }
-        public PetWindow(bool forPreview = false, string smokeDirectory = null, bool volumeSmokeOnly = false, bool chatSmokeOnly = false)
+        public PetWindow(bool forPreview = false, string smokeDirectory = null, bool volumeSmokeOnly = false, bool chatSmokeOnly = false, bool idleSmokeOnly = false)
         {
             preview = forPreview;
-            localVolumeCheck = volumeSmokeOnly || chatSmokeOnly;
+            localVolumeCheck = volumeSmokeOnly || chatSmokeOnly || idleSmokeOnly;
             chatRootOverride = chatSmokeOnly ? Path.GetFullPath(smokeDirectory) : null;
             state = PetState.Load(forPreview ? Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "qa", "preview-state.json") :
                 (smokeDirectory == null ? null : Path.Combine(smokeDirectory, "smoke-state.json")));
@@ -501,6 +501,7 @@ namespace MadokaDesktop
             ContextMenu = BuildMenu();
             Loaded += delegate {
                 if (preview) return;
+                if (idleSmokeOnly) { SetScale(1); RestorePosition(); RunRinzeIdleSmoke(smokeDirectory); return; }
                 if (chatSmokeOnly) { SetScale(1); RestorePosition(); OpenPanel(false); RunChatSmoke(smokeDirectory); return; }
                 if (volumeSmokeOnly) { SetScale(1); RestorePosition(); OpenPanel(false); RunVolumeSmoke(smokeDirectory); return; }
                 SetScale(state.Scale); RestorePosition(); SetupTray(); StartBreathing();
@@ -1021,15 +1022,15 @@ namespace MadokaDesktop
                 }
             }
         }
-        public void RenderIdlePreview(string directory)
+        public void RenderIdlePreview(string directory, string characterId = "madoka")
         {
             Directory.CreateDirectory(directory);
-            SwitchCharacter("madoka"); SetScale(1);
+            SwitchCharacter(characterId); SetScale(1);
             var originalStage = (Grid)Content; Content = null; originalStage.Children.Remove(figure);
             var stage = new Grid { Width = 250, Height = 282, Background = Theme["preview"] };
             stage.Children.Add(figure);
             stage.Measure(new Size(250, 282)); stage.Arrange(new Rect(0, 0, 250, 282)); stage.UpdateLayout();
-            var framesDirectory = Path.Combine(directory, "madoka-idle-frames"); Directory.CreateDirectory(framesDirectory);
+            var framesDirectory = Path.Combine(directory, character.Id + "-idle-frames"); Directory.CreateDirectory(framesDirectory);
             var animation = character.Idle;
             hairRenderer = animation.Hair == null ? null : new HairSwayRenderer(character, animation);
             const int count = 240; const double fps = 25;
@@ -1054,11 +1055,15 @@ namespace MadokaDesktop
                     var image = animation.Frames[i];
                     double scale = Math.Min(224.0 / image.PixelWidth, 254.0 / image.PixelHeight);
                     dc.DrawImage(image, new Rect(i * 250 + (250 - image.PixelWidth * scale) / 2, 286 - image.PixelHeight * scale, image.PixelWidth * scale, image.PixelHeight * scale));
-                    var face = new CroppedBitmap(image, new Int32Rect(280 - crop.X, 395 - crop.Y, 470, 265));
+                    var eyes = animation.EyeRegions;
+                    int faceX = Math.Max(crop.X, eyes.Min(r => r.X) - 24), faceY = Math.Max(crop.Y, eyes.Min(r => r.Y) - 30);
+                    int faceRight = Math.Min(crop.X + crop.Width, eyes.Max(r => r.X + r.Width) + 24);
+                    int faceBottom = Math.Min(crop.Y + crop.Height, eyes.Max(r => r.Y + r.Height) + 35);
+                    var face = new CroppedBitmap(image, new Int32Rect(faceX - crop.X, faceY - crop.Y, faceRight - faceX, faceBottom - faceY));
                     dc.DrawImage(face, new Rect(i * 250 + 7, 301, 236, 133));
                 }
             }
-            SaveVisual(visual, 750, 440, Path.Combine(directory, "madoka-idle-contact.png"));
+            SaveVisual(visual, 750, 440, Path.Combine(directory, character.Id + "-idle-contact.png"));
             if (hairRenderer != null)
             {
                 var hairVisual = new DrawingVisual(); RenderOptions.SetBitmapScalingMode(hairVisual, BitmapScalingMode.HighQuality);
@@ -1077,7 +1082,9 @@ namespace MadokaDesktop
                             new Typeface("Segoe UI"), 13, Ink, 1.0), new Point(i * 300 + 14, 9));
                         double scale = Math.Min(224.0 / source.PixelWidth, 254.0 / source.PixelHeight);
                         dc.DrawImage(snapshotImage, new Rect(i * 300 + (300 - source.PixelWidth * scale) / 2, 286 - source.PixelHeight * scale, source.PixelWidth * scale, source.PixelHeight * scale));
-                        var head = new CroppedBitmap(snapshotImage, new Int32Rect(0, 415 - crop.Y, snapshotImage.PixelWidth, 310));
+                        int hairTop = Math.Max(crop.Y, animation.Hair.Regions.Min(r => r.Y) - 15);
+                        int hairBottom = Math.Min(crop.Y + crop.Height, animation.Hair.Regions.Max(r => r.Y + r.Height) + 15);
+                        var head = new CroppedBitmap(snapshotImage, new Int32Rect(0, hairTop - crop.Y, snapshotImage.PixelWidth, hairBottom - hairTop));
                         dc.DrawImage(head, new Rect(i * 300 + 6, 305, 288, 111));
                         if (animation.Skirt != null)
                         {
@@ -1087,11 +1094,11 @@ namespace MadokaDesktop
                         }
                     }
                 }
-                SaveVisual(hairVisual, 900, 610, Path.Combine(directory, "madoka-hair-contact.png"));
+                SaveVisual(hairVisual, 900, 610, Path.Combine(directory, character.Id + "-hair-contact.png"));
             }
             foreach (var still in new[] { 0, 30, 90, 116, 118, 120 })
-                File.Copy(Path.Combine(framesDirectory, "frame-" + still.ToString("0000") + ".png"), Path.Combine(directory, "madoka-idle-still-" + still + ".png"), true);
-            File.WriteAllText(Path.Combine(directory, "idle-preview-timing.json"), Json.Codec.Serialize(new {
+                File.Copy(Path.Combine(framesDirectory, "frame-" + still.ToString("0000") + ".png"), Path.Combine(directory, character.Id + "-idle-still-" + still + ".png"), true);
+            File.WriteAllText(Path.Combine(directory, character.Id == "madoka" ? "idle-preview-timing.json" : character.Id + "-idle-preview-timing.json"), Json.Codec.Serialize(new {
                 fps = fps, frames = count, durationSeconds = count / fps, blinkStarts = new[] { 4.6, 9.0 },
                 blinkDurationSeconds = animation.BlinkDuration, maximumVerticalMotionAtNativeSize = 254 * animation.ScaleY,
                 maximumHorizontalExpansionAtNativeSize = 224 * animation.ScaleX, feetAnchored = true,
@@ -1226,7 +1233,9 @@ namespace MadokaDesktop
                 rinzeOption.PerformClick();
                 bool voiceStoppedOnCharacterSwitch = !voice.IsActive;
                 bool traySwitchWorks = character.Id == "rinze" && tray.Text.StartsWith("杜野凛世");
-                bool animationStoppedOnSwitch = idleTimeline == null && hairRenderer == null && !idleTimer.IsEnabled && idleBreath.ScaleY == 1 && figure.Source == character.Image;
+                bool animationStoppedOnSwitch = state.Animate && SystemParameters.ClientAreaAnimation ?
+                    idleTimeline != null && idleTimer.IsEnabled && ReferenceEquals(hairRenderer, hairRenderers["rinze"]) && !ReferenceEquals(hairRenderer, hairCacheBefore) :
+                    idleTimeline == null && hairRenderer == null && !idleTimer.IsEnabled && idleBreath.ScaleY == 1 && figure.Source == character.Image;
                 bool preservedUsage = ReferenceEquals(usageBefore, snapshot);
                 bool preservedPosition = Math.Abs(Left - positionBefore.X) < .1 && Math.Abs(Top - positionBefore.Y) < .1;
                 bool persisted = PetState.Load(Path.Combine(directory, "smoke-state.json")).CharacterId == "rinze";
@@ -1299,6 +1308,13 @@ namespace MadokaDesktop
                     catch (Exception ex) { File.WriteAllText(path, Json.Codec.Serialize(new { ok = false, message = ex.Message }), Encoding.UTF8); return 2; }
                 }
                 var application = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
+                if (args.Length > 0 && args[0] == "--rinze-idle-smoke")
+                {
+                    string directory = Path.GetFullPath(args.Length > 1 ? args[1] : "qa/rinze-idle-window");
+                    Directory.CreateDirectory(directory);
+                    application.Run(new PetWindow(false, directory, false, false, true));
+                    return object.Equals(Json.Get(Json.Read(File.ReadAllText(Path.Combine(directory, "rinze-idle-smoke.json"), Encoding.UTF8)), "ok"), true) ? 0 : 1;
+                }
                 if (args.Length > 0 && args[0] == "--chat-smoke")
                 {
                     string directory = Path.GetFullPath(args[1]);
@@ -1322,7 +1338,7 @@ namespace MadokaDesktop
                 }
                 if (args.Length > 0 && args[0] == "--idle-preview")
                 {
-                    new PetWindow(true).RenderIdlePreview(args.Length > 1 ? args[1] : "qa"); return 0;
+                    new PetWindow(true).RenderIdlePreview(args.Length > 1 ? args[1] : "qa", args.Length > 2 ? args[2] : "madoka"); return 0;
                 }
                 bool created;
                 using (var mutex = new Mutex(true, args.Length > 0 && args[0] == "--smoke" ? "Local\\MadokaDesktopPet_Smoke" : "Local\\MadokaDesktopPet_1", out created))
@@ -1401,6 +1417,7 @@ namespace MadokaDesktop
             }
             IdleAnimationTests.Run(Require);
             HairSwayTests.Run(Require, Path.GetDirectoryName(Path.GetFullPath(output)));
+            RinzeIdleTests.Run(Require, Path.GetDirectoryName(Path.GetFullPath(output)));
             VoiceTests.Run(Require, Path.GetDirectoryName(Path.GetFullPath(output)));
             var parent = Path.GetDirectoryName(Path.GetFullPath(output)); Directory.CreateDirectory(parent);
             File.WriteAllText(output, "PASS: " + checks + " assertions\nQuota parsing, character switching, dialogue pools, legacy preferences, idle frame registration/alpha, blink timing, restrained breath and animation pause persistence.\n", Encoding.UTF8);

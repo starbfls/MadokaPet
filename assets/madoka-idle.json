@@ -1,5 +1,9 @@
 {
   "frames": ["madoka.png", "madoka-blink-half.png", "madoka-blink-closed.png"],
+  "eyeRegions": [
+    {"x": 309, "y": 471, "width": 166, "height": 90},
+    {"x": 546, "y": 431, "width": 159, "height": 109}
+  ],
   "blinkMinimumSeconds": 4.5,
   "blinkMaximumSeconds": 8.5,
   "closingSeconds": 0.07,

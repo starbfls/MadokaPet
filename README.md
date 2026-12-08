@@ -1,12 +1,13 @@
 # 偶像桌宠：円香 & 凛世
 
-Windows 独立悬浮桌宠。樋口円香的和风服装与酒红主题，杜野凛世的 Snow Magic 冬装与淡蓝主题，可以随时切换。
+Windows 独立悬浮桌宠。樋口円香的和风服装与酒红主题，杜野凛世的浅蓝开衫、企鹅挎包与淡蓝主题，可以随时切换。
 
-<p align="center"><img src="assets/madoka.png" alt="樋口円香" height="260">&nbsp;&nbsp;<img src="assets/rinze.png" alt="杜野凛世 Snow Magic" height="260"></p>
+<p align="center"><img src="assets/madoka.png" alt="樋口円香" height="260">&nbsp;&nbsp;<img src="assets/rinze.png" alt="杜野凛世 浅蓝开衫" height="260"></p>
 
 透明人物、安静的待机动作、日语语音与中文字幕；单击人物打开面板，查看 Codex / Work 额度，或切到短信式聊天。聊天与用量共用同一块面板，人物在旁边陪着你。
 
 ![円香待机动画](previews/madoka-idle.gif)
+![凛世待机动画](previews/rinze-idle.gif)
 
 ## 开始使用
 
